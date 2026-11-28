@@ -349,6 +349,7 @@ function spawnInitialCrates(g) {
   }
 }
 function spawnCrates(g, count) {
+  if (g.sim) return; // перебор ИИ: где упадут ящики, заранее никто не знает
   let spawned = 0;
   for (let i = 0; i < count && g.crates.length < R.maxCrates(g.round); i++) {
     const free = [];
@@ -498,6 +499,7 @@ const RARITY_ICON = ['', '◆ ', '◆◆ ', '★ ', '✦ '];
 
 function pickup(g, u, crate) {
   g.crates = g.crates.filter((c) => c !== crate);
+  if (g.sim) { g.grabbed[u.side]++; return; } // перебор ИИ: содержимое ящика неизвестно, считаем только сам ящик
   let loot, scripted = false;
   if (g.room && g.room.tutorial && !g.tutLoot) {
     g.tutLoot = true; scripted = true;
@@ -1021,7 +1023,7 @@ function endTurn(g, reason) {
   g.turnEndsAt = Date.now() + (g.room && g.room.tutorial ? 3600e3 : TURN_MS);
   ev(g, 'turn', { turn: g.turn, round: g.round });
   addLog(g, `— Раунд ${g.round}: ход ${SIDE_GEN[g.turn]}`, 'turn');
-  scheduleTurnTimer(g.room);
+  if (!g.sim) scheduleTurnTimer(g.room);
 }
 
 function checkWinner(g, actingSide) {
@@ -1033,6 +1035,7 @@ function checkWinner(g, actingSide) {
   return true;
 }
 function finishGame(g, surrendered) {
+  if (g.sim) return;
   const room = g.room;
   room.phase = 'over';
   clearTimeout(room.turnTimer);
@@ -1191,24 +1194,43 @@ function startGame(room, solo) {
 
 // ---------------------------------------------------------------- Бот: мишени обучения и ИИ-противник
 // Ходит по одному действию с паузой — игрок успевает увидеть анимации
+// ИИ перебирает ходы на копиях партии теми же правилами, по которым играют люди
+const AI_ENGINE = {
+  apply: (state, side, a) => performAction(state, side, a),
+  endTurn: (state) => { state.events = []; endTurn(state, 'manual'); state.events = null; },
+};
+// После этих событий положение не такое, как ИИ рассчитывал, — план составляется заново
+const AI_REPLAN = new Set(['pickup', 'minetrigger', 'defuse', 'detected']);
+
 function scheduleBot(room) {
   const g = room.game;
   const bot = room.bot;
   if (!bot || room.phase !== 'game' || !g || g.turn !== bot.side || room.botTimer) return;
-  room.botTimer = setTimeout(() => {
-    room.botTimer = null;
-    if (room.game !== g || room.phase !== 'game' || g.turn !== bot.side) return;
-    if (bot.turnNo !== g.turnNo) { bot.turnNo = g.turnNo; bot.steps = 0; bot.banned = new Set(); }
+  // комнату могли закрыть или начать в ней новую партию, пока ИИ думал
+  const alive = () => rooms.get(room.code) === room && room.game === g && room.phase === 'game' && g.turn === bot.side;
+  const abandon = () => { room.botTimer = null; if (rooms.get(room.code) === room) scheduleBot(room); };
+  room.botTimer = setTimeout(async () => {
+    // room.botTimer не сбрасывается, пока ИИ думает, — второй раз ход не запустится
+    if (!alive()) return abandon();
+    const turnKey = `${g.id}:${g.turnNo}`;
+    if (bot.turnKey !== turnKey) { bot.turnKey = turnKey; bot.steps = 0; bot.banned = new Set(); bot.plan = null; }
     bot.steps++;
     let a = { type: 'endTurn' };
-    if (bot.mode === 'ai' && bot.steps <= 12) {
-      try { a = AI.chooseAction(g, bot.side, bot.level, bot.banned); } catch (e) { console.error('[ai]', e); }
+    if (bot.mode === 'ai' && bot.steps <= 14) {
+      try {
+        if (!bot.plan) bot.plan = await AI.planTurn(g, bot.side, bot.level, AI_ENGINE, bot.banned);
+        if (bot.plan.length) a = bot.plan.shift();
+      } catch (e) { console.error('[ai]', e); bot.plan = null; }
+      if (!alive() || bot.turnKey !== `${g.id}:${g.turnNo}`) return abandon();
     }
+    room.botTimer = null;
     const { err, events } = performAction(g, bot.side, a);
     if (err) {
       bot.banned.add(JSON.stringify(a)); // сервер отказал — пробуем другое
+      bot.plan = null;
       return scheduleBot(room);
     }
+    if (events.some((e) => AI_REPLAN.has(e.type))) bot.plan = null;
     broadcastState(room, events);
   }, bot.mode === 'tutorial' ? 1200 : 850);
 }
