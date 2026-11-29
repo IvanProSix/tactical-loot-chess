@@ -23,57 +23,40 @@
       <h1 class="logo"><span class="logo-main">TACTICAL</span><span class="logo-sub">LOOT CHESS</span></h1>
       <p class="subtitle"><span id="typeLine"></span></p>
 
-      <div id="tutorInvite" class="tutor-invite hidden">
-        <canvas id="inviteAvatar" class="tutor-avatar small"></canvas>
-        <div class="tutor-invite-body">
-          <div class="tutor-name">Клод</div>
-          <div class="tutor-invite-text">Привет! Впервые здесь? Покажу, как играть, — займёт пару минут.</div>
-          <div class="tutor-btns"><button id="inviteGo" class="btn small primary">Пройти обучение</button><button id="inviteNo" class="btn small">Не сейчас</button></div>
-        </div>
-      </div>
-      <div id="accountBar" class="account-bar enter" style="--d:.3s"></div>
-      <div id="econBar" class="econ-bar enter hidden" style="--d:.4s"></div>
-
-      <label id="nameField" class="field enter" style="--d:.35s">ПОЗЫВНОЙ
-        <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false">
-      </label>
-
-      <div class="menu-actions enter" style="--d:.5s">
+      <div class="menu-actions enter" style="--d:.2s">
+        <button id="btnPlay" class="btn primary play-btn"><span class="play-main">▶ ИГРАТЬ</span><span id="playSub" class="play-sub">бой с ботом, сразу</span></button>
         <button id="btnRouletteBig" class="btn big roulette-btn hidden">Рулетка</button>
-        <button id="btnCreate" class="btn primary big">Создать комнату</button>
         <div class="join-row">
-          <button id="btnVsAI" class="btn">Против ИИ</button>
-          <button id="btnCampaign" class="btn">Кампания</button>
+          <button id="btnFriend" class="btn big" aria-expanded="false" aria-controls="friendPanel">С другом</button>
+          <button id="btnCampaign" class="btn big">Кампания</button>
         </div>
-        <div class="join-row">
-          <input id="codeInput" class="code-input" maxlength="4" placeholder="КОД" autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text">
-          <button id="btnJoin" class="btn">Войти</button>
+
+        <div id="friendPanel" class="friend-panel hidden">
+          <label id="nameField" class="field">Твой позывной
+            <input id="nameInput" maxlength="16" autocomplete="off" spellcheck="false">
+          </label>
+          <button id="btnCreate" class="btn primary big">Создать комнату</button>
+          <div class="join-row">
+            <input id="codeInput" class="code-input" maxlength="4" placeholder="КОД" autocomplete="off" spellcheck="false" autocapitalize="characters" inputmode="text">
+            <button id="btnJoin" class="btn">Войти</button>
+          </div>
+          <button id="btnSolo" class="btn">Вдвоём на одном экране</button>
+          <div class="open-rooms">
+            <h3>Открытые комнаты</h3>
+            <ul id="roomList" class="room-list"></ul>
+          </div>
         </div>
-        <button id="btnSolo" class="btn">Бой на одном устройстве</button>
+
         <div class="join-row">
           <button id="btnTutorial" class="btn">Обучение</button>
-          <button id="btnCodex" class="btn">Справочник</button>
+          <button id="btnVsAI" class="btn">Боты</button>
+          <button id="btnCodex" class="btn">Справка</button>
         </div>
       </div>
 
-      <div class="menu-cols enter" style="--d:.65s">
-        <div class="open-rooms">
-          <h3>Открытые комнаты</h3>
-          <ul id="roomList" class="room-list"></ul>
-          <div id="onlineInfo" class="online-info"></div>
-        </div>
-        <details class="rules" open>
-          <summary><h3>Правила</h3></summary>
-          <ul>
-            <li>Цель — уничтожить вражеского <b>Командира</b>.</li>
-            <li>За ход можно задействовать <b>2 разных юнита</b>; у каждого — <b>1 Движение</b> и <b>1 Действие</b>.</li>
-            <li>Стены блокируют движение и линию огня.</li>
-            <li>Ящики с лутом падают каждые 2 раунда, а чем дольше матч — тем чаще и больше.</li>
-            <li>Редкость: <b style="color:#cbd5e1">Обычный</b> · <b style="color:#38bdf8">Редкий</b> · <b style="color:#c084fc">Эпический</b> · <b style="color:#f59e0b">Легендарный</b> · <b style="color:#f43f5e">Мифический</b>. Клевер 🍀 на несколько ходов повышает удачу команды (пока действует — повторно не выпадает).</li>
-            <li>ПК: ЛКМ — выбор / ход / атака, ПКМ или Esc — отмена, Enter — конец хода, M — звук. Телефон: касание — выбор / ход / атака, кнопка «Отмена» — сброс выбора.</li>
-          </ul>
-        </details>
-      </div>
+      <div id="accountBar" class="account-bar"></div>
+      <div id="econBar" class="econ-bar hidden"></div>
+      <div id="onlineInfo" class="online-info"></div>
     </div>
   </section>
 
@@ -132,16 +115,8 @@
         <div id="timer" class="timer">60</div>
         <div class="timer-bar"><div id="timerFill"></div></div>
       </div>
-      <div class="actions-box">
-        <div class="actions-title">ДЕЙСТВИЯ ХОДА</div>
-        <div id="actionsBox" class="actions-slots"></div>
-      </div>
-      <div id="playersBox" class="players-box"></div>
-      <div id="lootInfo" class="loot-info" title="Уровень лута растёт по ходу матча. Удача (🍀) повышает шанс редкого лута."></div>
       <div class="hud-buttons">
-        <button id="btnCancel" class="btn small" title="Отменить выбор (ПКМ / Esc)">Отмена</button>
         <button id="btnCodexGame" class="btn small" title="Справочник">Справка</button>
-        <button id="btnEndTurn" class="btn primary">Завершить ход ⏎</button>
         <button id="btnSurrender" class="btn danger small">Сдаться</button>
         <button id="btnShowOver" class="btn small primary hidden">Итоги</button>
         <button id="btnLeaveGame" class="btn small hidden">← В меню</button>
@@ -150,16 +125,23 @@
     <main class="main">
       <div id="boardWrap" class="board-wrap">
         <canvas id="board"></canvas>
-        <div id="movesBox" class="moves-box"></div>
+        <div id="actionBar" class="action-bar">
+          <div id="movesBox" class="moves-box"></div>
+          <div class="act-btns">
+            <button id="btnCancel" class="btn hidden" title="Отменить выбор (ПКМ / Esc)">Отмена</button>
+            <button id="btnEndTurn" class="btn primary" title="Enter">Конец хода</button>
+          </div>
+        </div>
         <div id="banner" class="banner"></div>
         <div id="warn" class="warn hidden"></div>
       </div>
       <aside class="side">
         <div id="unitCard" class="panel unit-card"></div>
-        <div class="panel log-panel">
-          <h3>Журнал боя</h3>
+        <div id="lootInfo" class="panel loot-info" title="Уровень лута растёт по ходу матча. Удача (🍀) повышает шанс редкого лута."></div>
+        <details class="panel log-panel">
+          <summary><h3>Журнал боя</h3></summary>
           <div id="log" class="log"></div>
-        </div>
+        </details>
       </aside>
     </main>
   </section>

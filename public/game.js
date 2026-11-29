@@ -83,7 +83,7 @@
     const wrap = $('boardWrap');
     const r = wrap.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
-    const mb = $('movesBox');
+    const mb = $('actionBar');
     const reserve = mb ? mb.offsetHeight + 10 : 0;
     const avail = Math.max(128, Math.min(r.width, r.height - reserve) - 12);
     dpr = window.devicePixelRatio || 1;
@@ -292,7 +292,7 @@
     // жёлтая кнопка рулетки рядом с «Создать комнату»: пока не прокручена (у админа — всегда)
     $('btnRouletteBig').classList.toggle('hidden', !(profile && (profile.roulette || profile.admin)));
     if (!profile) {
-      bar.innerHTML = `<div class="acc-guest">Вы играете как гость — монеты, рудник и новые юниты доступны только с аккаунтом.</div>
+      bar.innerHTML = `<div class="acc-guest">С аккаунтом — монеты и новые юниты</div>
         <div class="acc-btns"><button id="btnLogin" class="btn small primary">Войти</button><button id="btnRegister" class="btn small">Регистрация</button></div>`;
       $('btnLogin').onclick = () => openAuth('login');
       $('btnRegister').onclick = () => openAuth('register');
@@ -769,7 +769,7 @@
       hl: () => tCell(tUnit('r1')), done: () => tut.flags.hit,
     },
     {
-      text: 'Попал! Главное правило: за ход можно задействовать 2 разных юнитов, у каждого — 1 Движение и 1 Действие. Сколько осталось — показано под полем.',
+      text: 'Попал! Главное правило: за ход можно задействовать 2 разных юнитов, у каждого — 1 Движение и 1 Действие. Подсказка и счётчик — под полем.',
       next: true, el: 'movesBox',
     },
     {
@@ -777,7 +777,7 @@
       hl: () => (selectedId === 'b3' ? tCell(tUnit('b0')) : tCell(tUnit('b3'))), done: () => tut.flags.healed,
     },
     {
-      text: 'Когда сделаешь всё, что хотел, нажми «Завершить ход» (или Enter) — ход перейдёт к сопернику. Неиспользованные действия не копятся.',
+      text: 'Когда сделаешь всё, что хотел, нажми «Конец хода» (или Enter) — ход перейдёт к сопернику. Неиспользованные действия не копятся.',
       el: 'btnEndTurn', done: () => view.round >= 2 && view.turn === 'blue',
     },
     {
@@ -881,15 +881,25 @@
     const st = TUT_STEPS[tut.step];
     if (st) { clearInterval(tut.typing); $('tutorText').textContent = st.text; }
   };
-  function startTutorialGame() { Sound.unlock(); $('tutorInvite').classList.add('hidden'); socket.emit('tutorial'); }
+  function startTutorialGame() { Sound.unlock(); socket.emit('tutorial'); }
   $('btnTutorial').onclick = startTutorialGame;
-  $('inviteGo').onclick = startTutorialGame;
-  $('inviteNo').onclick = () => { tutorMarkDone(); $('tutorInvite').classList.add('hidden'); Sound.click(); };
-  function renderTutorInvite() {
-    const show = store.get(localStorage, TUT_DONE_KEY) !== '1';
-    $('tutorInvite').classList.toggle('hidden', !show);
-    if (show) drawGuideTo($('inviteAvatar'), 48);
+
+  // ---- главное меню: «Играть» сразу начинает бой, комнаты спрятаны под «С другом»
+  const AI_KEY = 'tlc_ai';
+  const aiLevel = () => { const l = store.get(localStorage, AI_KEY); return l === 'medium' || l === 'hard' ? l : 'easy'; };
+  function startVsAI(level) {
+    Sound.unlock();
+    store.set(localStorage, AI_KEY, level);
+    socket.emit('vsAI', { level });
   }
+  $('btnPlay').onclick = () => startVsAI(aiLevel());
+  function showFriendPanel(open) {
+    $('friendPanel').classList.toggle('hidden', !open);
+    $('btnFriend').classList.toggle('active', open);
+    $('btnFriend').setAttribute('aria-expanded', String(open));
+    if (open) refreshRooms();
+  }
+  $('btnFriend').onclick = () => showFriendPanel($('friendPanel').classList.contains('hidden'));
 
   // ------------------------------------------------------------ ИИ, кампания, справочник
   const CAMP_KEY = 'tlc_campaign'; // прогресс кампании гостя (на этом устройстве)
@@ -908,7 +918,7 @@
     $('modalBody').innerHTML = `<h2 class="modal-title">ПРОТИВ ИИ</h2>
       <div class="econ-dim" style="margin-bottom:10px">Ты воюешь своим отрядом${profile ? '' : ' (гость — стандартным)'}, ИИ собирает случайный отряд. Монеты за бой с ИИ не начисляются — их дают уровни кампании.</div>
       <div class="ai-levels">${lv.map(([k, n, d, c]) => `<button class="ai-card" data-ai="${k}" style="--c:${c}"><b style="color:${c}">${n}</b><span>${d}</span></button>`).join('')}</div>`;
-    for (const b of $('modalBody').querySelectorAll('[data-ai]')) b.onclick = () => { Sound.unlock(); closeModal(); socket.emit('vsAI', { level: b.dataset.ai }); };
+    for (const b of $('modalBody').querySelectorAll('[data-ai]')) b.onclick = () => { closeModal(); startVsAI(b.dataset.ai); };
   }
   // ---- Бой на одном устройстве: игрок собирает отряды обеим командам
   const HS_KEY = 'tlc_hotseat';
@@ -1176,32 +1186,53 @@
     }
     return { n, slots };
   }
+  // что делать прямо сейчас — одной фразой
+  function moveHint() {
+    const su = selUnit();
+    const side = actingSide();
+    if (mode === 'ability') return 'Выбери цель способности (зелёные клетки)';
+    if (mode === 'jetpack') return 'Выбери, куда лететь';
+    if (mode === 'mine') return 'Выбери клетку для мины';
+    if (mode === 'shotgun') return 'Выбери врага для дробовика';
+    if (!su) return view.activated.length ? 'Выбери юнита или заверши ход' : 'Нажми на своего юнита';
+    if (su.side !== side) return 'Это враг. Нажми на своего юнита';
+    const T = R.UNIT_TYPES[su.type];
+    if (T.static || T.auto) return 'Он действует сам в конце хода';
+    if (!R.canUseUnit(view, su)) return 'За ход — только 2 юнита';
+    const mv = R.canMove(view, su) && R.moveCells(view, su).length > 0;
+    const hit = R.canShoot(view, su) && R.targets(view, su, 'normal').length > 0;
+    if (mv && hit) return 'Голубая клетка — идти, красная рамка — бить';
+    if (hit) return 'Бей врага в красной рамке';
+    if (mv) return 'Нажми на голубую клетку, чтобы пойти';
+    if (T.ability && R.abilityTargets(view, su).length) return 'Можно применить способность ★';
+    return 'Этот юнит закончил — выбери другого';
+  }
   function renderMoves() {
     const box = $('movesBox');
     if (!box || !view) return;
     const side = actingSide();
     let cls = 'moves-box', html;
-    const noMoves = (sub) => { cls += ' empty'; return `<div class="mv-big">ХОДОВ НЕТ</div><div class="mv-sub">${sub}</div>`; };
+    const line = (hint, sub) => `<div class="mv-hint">${hint}</div>${sub ? `<div class="mv-sub">${sub}</div>` : ''}`;
     if (view.winner) {
-      html = '<div class="mv-big mv-over">ИГРА ОКОНЧЕНА</div>';
+      html = line('Игра окончена');
     } else if (noMovesFlash) {
-      html = noMoves(`Ход переходит к ${{ blue: "Синим", red: "Красным" }[R.other(noMovesFlash)]}…`);
+      cls += ' empty';
+      html = line(`Ход переходит к ${{ blue: 'Синим', red: 'Красным' }[R.other(noMovesFlash)]}…`);
     } else if (!side) {
-      html = noMoves(view.you ? 'Сейчас ходит соперник — ждите своей очереди' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`);
+      html = line(view.you ? 'Ход соперника…' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`);
     } else {
       const { n, slots } = movesLeft();
       if (n === 0) {
-        html = noMoves('Нажмите «Завершить ход» или Enter');
+        cls += ' empty';
+        html = line('Нажми «Конец хода»');
       } else {
-        const cells = slots.map((s, i) => {
-          const name = s.none ? 'нет юнитов' : s.u ? R.UNIT_TYPES[s.u.type].name : 'любой юнит';
-          return `<div class="mv-slot${s.u ? ' used' : ''}"><div class="mv-name">Юнит ${i + 1}: ${name}</div>` +
-            `<span class="mv-cell ${s.mv ? 'ok' : 'no'}">ДВИЖЕНИЕ</span><span class="mv-cell ${s.ac ? 'ok' : 'no'}">ДЕЙСТВИЕ</span></div>`;
-        }).join('');
-        html = `<div class="mv-head"><span class="mv-label">ОСТАЛОСЬ ХОДОВ</span><span class="mv-count">${n}</span><span class="mv-of">из 4</span></div><div class="mv-slots">${cells}</div>`;
-        if (n === 1 || n === 2) cls += ' low';
+        const pips = slots.map((s, i) => `<span class="mv-unit" title="Юнит ${i + 1}: движение и действие">${i + 1}` +
+          `<i class="${s.mv ? 'ok' : ''}"></i><i class="${s.ac ? 'ok act' : ''}"></i></span>`).join('');
+        html = line(moveHint(), `${pips}<span>ходов: ${n}</span>`);
       }
     }
+    const sel = selUnit();
+    $('btnCancel').classList.toggle('hidden', !(side && (sel || mode !== 'normal')));
     box.className = cls + ' ' + view.turn + (tut.active && TUT_STEPS[tut.step] && TUT_STEPS[tut.step].el === 'movesBox' ? ' tutor-glow' : '');
     box.innerHTML = html;
   }
@@ -1620,13 +1651,14 @@
     const ni = $('nameInput');
     if (document.activeElement !== ni) ni.value = myName;
     renderAccount();
-    renderTutorInvite();
+    $('playSub').textContent = `бой с ботом · ${R.AI_LEVELS[aiLevel()].toLowerCase()}`;
   }
   function refreshRooms() {
     if (!socket.connected || screenNow !== 'menu') return;
     socket.emit('listRooms', (d) => {
       if (!d || screenNow !== 'menu') return;
       const ul = $('roomList');
+      $('btnFriend').textContent = d.open.length ? `С другом (${d.open.length})` : 'С другом';
       const sig = JSON.stringify(d.open);
       if (ul.dataset.sig !== sig) {
         ul.dataset.sig = sig;
@@ -1634,7 +1666,7 @@
         if (!d.open.length) {
           const li = document.createElement('li');
           li.className = 'empty';
-          li.textContent = 'Пока пусто. Создайте комнату и отправьте ссылку другу — или зайдите по коду.';
+          li.textContent = 'Пока пусто';
           ul.appendChild(li);
         }
         for (const r of d.open) {
@@ -1783,45 +1815,10 @@
     Sound.setIntensity(view.round >= 10); // затянувшийся бой — музыка напряжённее
     // боевая тема — только после отсчёта «3-2-1» (и снова после реванша)
     if (state.phase !== 'over' && screenNow === 'game') Sound.music(countdownActive ? null : 'battle');
-    $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `ИИ: ${R.AI_LEVELS[state.ai.level] || ''}`}` : view.you === 'both' ? ' · тест на 1 ПК' : view.you ? ` · вы за ${SIDE_RU[view.you]}` : ' · наблюдатель');
+    const foe = view.you === 'blue' || view.you === 'red' ? view.players && view.players[R.other(view.you)] : null;
+    $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `бот: ${(R.AI_LEVELS[state.ai.level] || '').toLowerCase()}`}` : view.you === 'both' ? ' · вдвоём' : view.you ? ` · соперник: ${foe ? foe.name : '—'}` : ' · вы наблюдатель');
     renderLootInfo();
 
-    const box = $('actionsBox');
-    box.innerHTML = '';
-    for (let i = 0; i < 2; i++) {
-      const d = document.createElement('div');
-      const id = view.activated[i];
-      const u = id ? vUnit(id) : null;
-      if (!u) {
-        d.className = 'aslot';
-        d.innerHTML = `<span class="free">Юнит ${i + 1}: свободный слот</span>`;
-      } else {
-        d.className = 'aslot used';
-        const nm = document.createElement('span');
-        nm.className = 'nm'; nm.style.color = TEAM_COL[u.side];
-        nm.textContent = `${i + 1}. ${uName(u)}${u.alive ? '' : ' ☠'}`;
-        const mv = document.createElement('span');
-        mv.className = 'pip ' + (u.alive && R.canMove(view, u) ? 'ok' : 'no'); mv.textContent = 'Движение';
-        const ac = document.createElement('span');
-        ac.className = 'pip ' + (u.alive && R.canAct(view, u) ? 'ok' : 'no'); ac.textContent = 'Действие';
-        d.append(nm, mv, ac);
-      }
-      box.appendChild(d);
-    }
-
-    const pb = $('playersBox');
-    pb.innerHTML = '';
-    for (const s of ['blue', 'red']) {
-      const p = view.players && view.players[s];
-      const row = document.createElement('div');
-      const dot = document.createElement('span');
-      dot.className = 'dot ' + (p && p.connected ? 'on' : 'off');
-      const nm = document.createElement('span');
-      nm.className = s === 'blue' ? 'pb' : 'pr';
-      nm.textContent = view.solo ? (s === 'blue' ? 'Игрок 1 · Синие' : 'Игрок 2 · Красные') : (p ? p.name : '—');
-      row.append(dot, nm);
-      pb.appendChild(row);
-    }
     $('btnEndTurn').disabled = !canInput();
     renderMoves();
     $('btnSurrender').disabled = !view.you || !!view.winner || state.phase !== 'game';
@@ -1853,14 +1850,11 @@
   function renderCard() {
     const el = $('unitCard');
     const u = selUnit();
+    renderMoves();
     if (!view || !u) {
-      el.innerHTML = `<div class="help"><h4>Управление</h4>
-        <b>ЛКМ</b> по своему юниту — выбрать.<br>
-        <b>ЛКМ</b> по подсвеченной клетке — движение.<br>
-        <b>ЛКМ</b> по врагу в красной рамке — атака.<br>
-        <b>ПКМ / Esc</b> — отмена, <b>Enter</b> — конец хода.<br><br>
-        За ход: до <b>2 разных юнитов</b>, у каждого <b>1 Движение</b> + <b>1 Действие</b>.<br>
-        Наступите на <b>ящик</b>, чтобы получить лут. Наведите на врага — увидите превью урона.</div>`;
+      el.innerHTML = `<div class="help"><h4>Цель</h4>Убей вражеского <b>Командира</b> — он с короной.<br><br>
+        За ход ходят <b>2 юнита</b>: каждый может пройти и ударить.<br>
+        В <b>ящиках</b> — оружие и броня.</div>`;
       return;
     }
     const T = R.UNIT_TYPES[u.type];
@@ -2250,8 +2244,8 @@
     }
   }
   function label(text, cx, cy, color, bg) {
-    const fs = Math.max(10, Math.round(C * 0.22));
-    ctx.font = `bold ${fs}px Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+    const fs = Math.max(14, Math.round(C * 0.28));
+    ctx.font = `${fs}px Tiny5, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const w = Math.ceil(ctx.measureText(text).width) + S * 4;
@@ -2263,8 +2257,8 @@
     ctx.fillText(text, Math.round(cx), Math.round(cy));
   }
   function outlinedText(text, cx, cy, color, alpha) {
-    const fs = Math.max(12, Math.round(C * 0.3));
-    ctx.font = `bold ${fs}px Consolas, Menlo, "DejaVu Sans Mono", monospace`;
+    const fs = Math.max(16, Math.round(C * 0.38));
+    ctx.font = `${fs}px Tiny5, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.globalAlpha = alpha;
@@ -2277,11 +2271,20 @@
   }
 
   function drawBoard(now) {
+    // ровная «шахматка» без тяжёлой сетки: светлые клетки, чтобы тёмный контур юнитов читался
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      ctx.drawImage(Sprites.get((x + y) % 2 ? 'floorA' : 'floorB'), fx(x) * C, fx(y) * C, C, C);
+      const px = fx(x) * C, py = fx(y) * C, odd = (x + y) % 2;
+      ctx.fillStyle = odd ? '#56627a' : '#65728c';
+      ctx.fillRect(px, py, C, C);
+      ctx.fillStyle = odd ? '#4c576d' : '#5a667e';
+      ctx.fillRect(px, py + C - S, C, S);
+      // редкие щербинки — пол не выглядит пустым
+      const seed = (x * 7 + y * 13) % 11;
+      ctx.fillRect(px + (3 + (seed % 5)) * S, py + (4 + (seed % 7)) * S, S, S);
+      if (seed % 3 === 0) ctx.fillRect(px + 11 * S, py + (2 + (seed % 9)) * S, 2 * S, S);
     }
     // зоны баз
-    for (const [y, col] of [[0, 'rgba(239,68,68,0.07)'], [1, 'rgba(239,68,68,0.04)'], [6, 'rgba(59,130,246,0.04)'], [7, 'rgba(59,130,246,0.07)']]) {
+    for (const [y, col] of [[0, 'rgba(239,68,68,0.14)'], [1, 'rgba(239,68,68,0.07)'], [6, 'rgba(59,130,246,0.09)'], [7, 'rgba(59,130,246,0.18)']]) {
       ctx.fillStyle = col;
       ctx.fillRect(0, fx(y) * C, C * N, C);
     }
@@ -2309,8 +2312,8 @@
             frameCell(x, y, `rgba(251,146,60,${0.45 + 0.4 * pulse})`, S, S);
             continue;
           }
-          fillCell(x, y, 'rgba(34,211,238,0.16)');
-          frameCell(x, y, 'rgba(34,211,238,0.35)', S, S);
+          fillCell(x, y, 'rgba(34,211,238,0.38)');
+          frameCell(x, y, '#67e8f9', S, S);
         }
       }
       if (R.canShoot(view, su)) {
@@ -2318,11 +2321,12 @@
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
           if (R.isWall(view, x, y) || (x === su.x && y === su.y)) continue;
           if (T.bishop ? !R.diagClear(view, su, { x, y }) : !R.canFireAt(view, su, su, { x, y })) continue;
-          ctx.fillStyle = 'rgba(248,113,113,0.35)';
+          ctx.fillStyle = 'rgba(255,120,110,0.75)';
           ctx.fillRect(fx(x) * C + C / 2 - S, fx(y) * C + C / 2 - S, 2 * S, 2 * S);
         }
         for (const t of R.targets(view, su, 'normal')) {
           const bs = R.attackInfo(view, su, t, 'normal').backstab;
+          fillCell(t.x, t.y, 'rgba(239,68,68,0.38)');
           frameCell(t.x, t.y, bs ? `rgba(192,132,252,${0.6 + 0.4 * pulse})` : `rgba(248,80,80,${0.55 + 0.45 * pulse})`, S, 0);
           if (bs) frameCell(t.x, t.y, `rgba(192,132,252,${0.4 + 0.4 * pulse})`, S, S * 2);
         }
@@ -2411,10 +2415,10 @@
       const idle = !anims.has(u.id) && !R.UNIT_TYPES[u.type].static && Math.floor(now / rate + ph) % 2 === 0 ? -S : 0;
       const py = snap(gy - p.z * C + idle);
       // тень и подставка команды
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      ctx.fillRect(gx + 3 * S, gy + 14 * S, 10 * S, 2 * S);
-      ctx.fillStyle = u.side === 'blue' ? 'rgba(59,130,246,0.55)' : 'rgba(239,68,68,0.55)';
-      ctx.fillRect(gx + 4 * S, gy + 15 * S, 8 * S, S);
+      ctx.fillStyle = 'rgba(10,14,22,0.55)';
+      ctx.fillRect(gx + 2 * S, gy + 13 * S, 12 * S, 3 * S);
+      ctx.fillStyle = u.side === 'blue' ? '#3b82f6' : '#ef4444';
+      ctx.fillRect(gx + 3 * S, gy + 14 * S, 10 * S, S);
 
       let alpha = 1;
       const stat = R.UNIT_TYPES[u.type].static || R.UNIT_TYPES[u.type].auto;
@@ -2459,12 +2463,20 @@
       ctx.globalAlpha = 1;
 
       // полоска HP (над головой)
-      const bw = 12 * S, bx = gx + 2 * S, by = py - S;
+      const bw = 12 * S, bx = gx + 2 * S, by = Math.max(S, py - S); // в верхнем ряду не уезжает за поле
       ctx.fillStyle = '#111';
       ctx.fillRect(bx - S, by - S, bw + 2 * S, 3 * S);
       const ratio = u.hp / u.maxHp;
       ctx.fillStyle = ratio > 0.6 ? '#4ade80' : ratio > 0.3 ? '#facc15' : '#ef4444';
       ctx.fillRect(bx, by, Math.max(S, Math.round((bw * ratio) / S) * S), S);
+      // корона: сразу видно, кого бить и кого беречь
+      if (u.type === 'commander') {
+        const cx = gx + S, cy = by + 3 * S; // сбоку под полоской здоровья, чтобы не закрывать её
+        ctx.fillStyle = '#111';
+        ctx.fillRect(cx - S, cy, 7 * S, 6 * S);
+        ctx.fillStyle = '#facc15';
+        for (const [dx, dy, w, h] of [[0, 1, 1, 4], [2, 1, 1, 4], [4, 1, 1, 4], [0, 3, 5, 2]]) ctx.fillRect(cx + dx * S, cy + dy * S, w * S, h * S);
+      }
       // иконка лута над головой
       if (u.item) {
         const s = Math.max(1, Math.floor(S / 2));
@@ -2480,7 +2492,7 @@
         ctx.drawImage(Sprites.icon(u.item.type), ix, iy, sz, sz);
         if ((u.item.charges || 1) > 1) {
           const fs = Math.max(9, Math.round(C * 0.17));
-          ctx.font = `bold ${fs}px Consolas, Menlo, monospace`;
+          ctx.font = `${fs}px Tiny5, monospace`;
           ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
           ctx.lineWidth = Math.max(2, s); ctx.strokeStyle = '#000';
           ctx.strokeText('x' + u.item.charges, ix + sz + s, iy + sz + s);
