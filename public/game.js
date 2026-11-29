@@ -760,7 +760,7 @@
   const tCell = (u) => (u ? [{ x: u.x, y: u.y }] : []);
   const TUT_STEPS = [
     {
-      text: 'Привет! Я Клод — проведу тебя по игре. Цель простая: уничтожить вражеского Командира — он в короне, наверху. Своего Командира береги: если он падёт — поражение.',
+      text: 'Привет! Я Клод — проведу тебя по игре. Цель простая: уничтожить вражеского Командира — он стоит наверху. Своего Командира береги: если он падёт — поражение.',
       next: true, hl: () => tCell(tUnit('r0')).concat(tCell(tUnit('b0'))),
     },
     {
@@ -2009,7 +2009,7 @@
     const u = selUnit();
     renderMoves();
     if (!view || !u) {
-      if (!classicUI()) el.innerHTML = `<div class="help"><h4>Цель</h4>Убей вражеского <b>Командира</b> — он с короной.<br><br>
+      if (!classicUI()) el.innerHTML = `<div class="help"><h4>Цель</h4>Убей вражеского <b>Командира</b>.<br><br>
         За ход ходят <b>2 юнита</b>: каждый может пройти и ударить.<br>
         В <b>ящиках</b> — оружие и броня.</div>`;
       else el.innerHTML = `<div class="help"><h4>Управление</h4>
@@ -2443,12 +2443,12 @@
       }
       return;
     }
-    // ровная «шахматка» без тяжёлой сетки: светлые клетки, чтобы тёмный контур юнитов читался
+    // ровная «шахматка» без тяжёлой сетки, в меру тёмная
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const px = fx(x) * C, py = fx(y) * C, odd = (x + y) % 2;
-      ctx.fillStyle = odd ? '#56627a' : '#65728c';
+      ctx.fillStyle = odd ? '#323a4c' : '#3a4357';
       ctx.fillRect(px, py, C, C);
-      ctx.fillStyle = odd ? '#4c576d' : '#5a667e';
+      ctx.fillStyle = odd ? '#2b3242' : '#323a4c';
       ctx.fillRect(px, py + C - S, C, S);
       // редкие щербинки — пол не выглядит пустым
       const seed = (x * 7 + y * 13) % 11;
@@ -2456,7 +2456,7 @@
       if (seed % 3 === 0) ctx.fillRect(px + 11 * S, py + (2 + (seed % 9)) * S, 2 * S, S);
     }
     // зоны баз
-    for (const [y, col] of [[0, 'rgba(239,68,68,0.14)'], [1, 'rgba(239,68,68,0.07)'], [6, 'rgba(59,130,246,0.09)'], [7, 'rgba(59,130,246,0.18)']]) {
+    for (const [y, col] of [[0, 'rgba(239,68,68,0.07)'], [1, 'rgba(239,68,68,0.04)'], [6, 'rgba(59,130,246,0.04)'], [7, 'rgba(59,130,246,0.07)']]) {
       ctx.fillStyle = col;
       ctx.fillRect(0, fx(y) * C, C * N, C);
     }
@@ -2484,8 +2484,8 @@
             frameCell(x, y, `rgba(251,146,60,${0.45 + 0.4 * pulse})`, S, S);
             continue;
           }
-          fillCell(x, y, classicUI() ? 'rgba(34,211,238,0.16)' : 'rgba(34,211,238,0.38)');
-          frameCell(x, y, classicUI() ? 'rgba(34,211,238,0.35)' : '#67e8f9', S, S);
+          fillCell(x, y, classicUI() ? 'rgba(34,211,238,0.16)' : 'rgba(34,211,238,0.26)');
+          frameCell(x, y, classicUI() ? 'rgba(34,211,238,0.35)' : 'rgba(103,232,249,0.75)', S, S);
         }
       }
       if (R.canShoot(view, su)) {
@@ -2587,16 +2587,11 @@
       const idle = !anims.has(u.id) && !R.UNIT_TYPES[u.type].static && Math.floor(now / rate + ph) % 2 === 0 ? -S : 0;
       const py = snap(gy - p.z * C + idle);
       // тень и подставка команды
+      ctx.fillStyle = classicUI() ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.3)';
+      ctx.fillRect(gx + 3 * S, gy + 14 * S, 10 * S, 2 * S);
       if (classicUI()) {
-        ctx.fillStyle = 'rgba(0,0,0,0.45)';
-        ctx.fillRect(gx + 3 * S, gy + 14 * S, 10 * S, 2 * S);
         ctx.fillStyle = u.side === 'blue' ? 'rgba(59,130,246,0.55)' : 'rgba(239,68,68,0.55)';
         ctx.fillRect(gx + 4 * S, gy + 15 * S, 8 * S, S);
-      } else {
-        ctx.fillStyle = 'rgba(10,14,22,0.55)';
-        ctx.fillRect(gx + 2 * S, gy + 13 * S, 12 * S, 3 * S);
-        ctx.fillStyle = u.side === 'blue' ? '#3b82f6' : '#ef4444';
-        ctx.fillRect(gx + 3 * S, gy + 14 * S, 10 * S, S);
       }
 
       let alpha = 1;
@@ -2641,21 +2636,15 @@
       }
       ctx.globalAlpha = 1;
 
-      // полоска HP (над головой)
-      const bw = 12 * S, bx = gx + 2 * S, by = classicUI() ? py - S : Math.max(S, py - S); // в простом виде полоска не уезжает за поле
+      // полоска HP: в продвинутом виде над головой, в простом — тонкая в самом низу клетки, чтобы не закрывать юнита
+      const bw = 12 * S, bx = gx + 2 * S, classic = classicUI();
+      const edge = classic ? S : Math.max(1, Math.round(S / 3));
+      const by = classic ? py - S : snap(gy - p.z * C) + C - S; // внизу не качается вместе с «дыханием»
       ctx.fillStyle = '#111';
-      ctx.fillRect(bx - S, by - S, bw + 2 * S, 3 * S);
+      ctx.fillRect(bx - edge, by - edge, bw + 2 * edge, S + (classic ? 2 * edge : edge));
       const ratio = u.hp / u.maxHp;
       ctx.fillStyle = ratio > 0.6 ? '#4ade80' : ratio > 0.3 ? '#facc15' : '#ef4444';
       ctx.fillRect(bx, by, Math.max(S, Math.round((bw * ratio) / S) * S), S);
-      // корона: сразу видно, кого бить и кого беречь
-      if (u.type === 'commander' && !classicUI()) {
-        const cx = gx + S, cy = by + 3 * S; // сбоку под полоской здоровья, чтобы не закрывать её
-        ctx.fillStyle = '#111';
-        ctx.fillRect(cx - S, cy, 7 * S, 6 * S);
-        ctx.fillStyle = '#facc15';
-        for (const [dx, dy, w, h] of [[0, 1, 1, 4], [2, 1, 1, 4], [4, 1, 1, 4], [0, 3, 5, 2]]) ctx.fillRect(cx + dx * S, cy + dy * S, w * S, h * S);
-      }
       // иконка лута над головой
       if (u.item) {
         const s = Math.max(1, Math.floor(S / 2));
