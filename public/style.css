@@ -757,3 +757,6 @@ body { line-height: 1.25; }
   .tutor.pop { animation: enterUp .25s steps(4); }
   .tutor-avatar { width: 48px; height: 48px; }
 }
+/* в продвинутом меню «с другом» — это «Создать комнату»: тот же синий; кампания — фиолетовая */
+#btnCreate { --b: #3568b8; --bh: #4179d0; --bt: #eef5ff; }
+#btnCampaign { --b: #75479f; --bh: #8854b8; --bt: #f8efff; }
