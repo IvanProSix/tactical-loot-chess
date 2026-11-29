@@ -239,3 +239,7 @@ small { font-size: .92em; }
 .mine-cell .econ-dim { display: block; }
 .mine-cell .btn { flex: none; }
 .econ-bar .mine-cell { order: -1; } /* рудник выше ежедневной награды */
+/* два главных режима — каждый своим цветом: синий для игры с другом, фиолетовый для кампании */
+#btnFriend { --b: #3568b8; --bh: #4179d0; --bt: #eef5ff; }
+#btnFriend.active { --b: #4a86e0; --bh: #5694ee; --bt: #fff; }
+#btnCampaign { --b: #75479f; --bh: #8854b8; --bt: #f8efff; }
