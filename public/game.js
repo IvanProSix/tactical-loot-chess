@@ -27,6 +27,9 @@
     get(s, k) { try { return s.getItem(k); } catch (e) { return null; } },
     set(s, k, v) { try { s.setItem(k, v); } catch (e) { /* ignore */ } },
   };
+  // метка браузера (общая для вкладок) — только чтобы «Онлайн» считал людей, а не вкладки
+  let device = store.get(localStorage, 'tlc_device');
+  if (!device) { device = rid(); store.set(localStorage, 'tlc_device', device); }
   let token = store.get(sessionStorage, 'tlc_token');
   if (!token) { token = rid(); store.set(sessionStorage, 'tlc_token', token); }
   // Метка, под которой игрок сидел в комнате, запоминается в localStorage — после закрытия вкладки
@@ -157,7 +160,7 @@
     $('connState').classList.add('hidden');
     pingWait = 0;
     if ($('netPing').textContent === 'переподключение…') $('netPing').textContent = '';
-    socket.emit('hello', { token, name: myName, code: roomCode, session });
+    socket.emit('hello', { token, device, name: myName, code: roomCode, session });
   });
   socket.on('disconnect', () => $('connState').classList.remove('hidden'));
   socket.on('menu', () => goMenu());

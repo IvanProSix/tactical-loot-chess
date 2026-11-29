@@ -91,7 +91,7 @@ io.use((socket, next) => {
 // ---------------------------------------------------------------- Комнаты
 // Каждая партия живёт в своей комнате с 4-символьным кодом (ссылка вида /?room=AB12).
 const rooms = new Map(); // code -> room
-const socketsInfo = new Map(); // socket.id -> { token, name, code }
+const socketsInfo = new Map(); // socket.id -> { token, name, code, device, playerId }
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // без похожих символов (0/O, 1/I)
 const CODE_LEN = 4;
 const MAX_ROOMS = 300;
@@ -1439,6 +1439,18 @@ function seatFor(info, socket, ready) {
   };
 }
 
+// «Онлайн» — это люди, а не вкладки: вкладки одного браузера и все входы в один аккаунт считаются за одного
+function onlinePeople() {
+  const account = new Map(); // браузер -> аккаунт, если хоть в одной его вкладке выполнен вход
+  for (const i of socketsInfo.values()) if (i.device && i.playerId) account.set(i.device, i.playerId);
+  const people = new Set();
+  for (const [id, i] of socketsInfo) {
+    const acc = i.playerId || (i.device && account.get(i.device));
+    people.add(acc ? 'a:' + acc : i.device ? 'd:' + i.device : 's:' + id);
+  }
+  return people.size;
+}
+
 function publicRooms() {
   const open = [];
   let games = 0;
@@ -1449,7 +1461,7 @@ function publicRooms() {
     const seated = SIDES.map((s) => room.slots[s]).filter(Boolean);
     if (seated.length === 1 && seated[0].connected) open.push({ code: room.code, host: seated[0].name });
   }
-  return { open: open.slice(0, 20), games, online: socketsInfo.size };
+  return { open: open.slice(0, 20), games, online: onlinePeople() };
 }
 
 // Уборка брошенных комнат
@@ -1492,7 +1504,8 @@ io.on('connection', (socket) => {
       if (!player) socket.emit('sessionExpired');
     }
     if (!socket.connected) return;
-    socketsInfo.set(socket.id, { token, name: player ? player.name : cleanName(d && d.name), code: null, playerId: player ? player.id : null, fails: 0 });
+    const device = String((d && d.device) || '').slice(0, 64); // метка браузера, общая для всех его вкладок
+    socketsInfo.set(socket.id, { token, device, name: player ? player.name : cleanName(d && d.name), code: null, playerId: player ? player.id : null, fails: 0 });
     if (player) socket.emit('profile', A.profileView(player));
     const code = normCode(d && d.code);
     if (!code) return socket.emit('menu');
