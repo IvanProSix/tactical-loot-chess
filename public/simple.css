@@ -1,0 +1,229 @@
+/* Простой интерфейс: крупный текст и разгруженные экраны. Подключён поверх style.css
+   и выключается настройкой «Интерфейс → Продвинутый». */
+
+/* крупный текст: те же правила и в том же порядке, что в style.css */
+body { font-size: 20px; }
+h3 { font-size: 22px; }
+.btn { font-size: 22px; }
+.btn.small { font-size: 20px; }
+.mute-btn { font-size: 20px; }
+.conn-state { font-size: 20px; }
+.logo { font-size: clamp(26px, 7vw, 56px); }
+.logo-sub { font-size: .5em; }
+.subtitle { font-size: 22px; }
+.field { font-size: 20px; }
+.field input, .code-input { font-size: 23px; }
+.btn.big { font-size: 24px; }
+.menu-cols ul { font-size: 19px; }
+.room-list .empty { font-size: 19px; }
+.online-info { font-size: 18px; }
+.room-label { font-size: 18px; }
+.room-code { font-size: 38px; }
+.vs { font-size: 26px; }
+.slot-title { font-size: 19px; }
+.slot-name { font-size: 23px; }
+.slot-status { font-size: 19px; }
+.you-tag { font-size: 17px; }
+.count-num { font-size: clamp(90px, 26vw, 220px); }
+.count-num.go { font-size: clamp(56px, 15vw, 140px); }
+.turn-label { font-size: 23px; }
+.round-label { font-size: 19px; }
+.timer { font-size: 26px; }
+.actions-title { font-size: 17px; }
+.aslot { font-size: 19px; }
+.pip { font-size: 18px; }
+.players-box { font-size: 19px; }
+.mv-label { font-size: 20px; }
+.mv-count { font-size: 30px; }
+.mv-of { font-size: 19px; }
+.mv-name { font-size: 18px; }
+.mv-cell { font-size: 18px; }
+.mv-big { font-size: 30px; }
+.mv-sub { font-size: 19px; }
+.banner { font-size: clamp(22px, 4vw, 44px); }
+.warn { font-size: 19px; }
+.u-name { font-size: 21px; }
+.u-side { font-size: 18px; }
+.hpbar span { font-size: 18px; }
+.stat b { font-size: 19px; }
+.stat small { font-size: 17px; }
+.status-row { font-size: 19px; }
+.debuff { font-size: 19px; }
+.u-desc { font-size: 19px; }
+.item-desc { font-size: 18px; }
+.item-empty { font-size: 19px; }
+.help { font-size: 19px; }
+.help h4 { font-size: 19px; }
+.log { font-size: 19px; }
+.log .win { font-size: 20px; }
+.over-box h2 { font-size: clamp(30px, 6vw, 52px); }
+.toast { font-size: 20px; }
+@media (max-width: 600px) {
+  .slot-name { font-size: 20px; }
+  .vs { font-size: 21px; }
+  .room-code { font-size: 30px; }
+  .turn-label { font-size: 20px; }
+  .mv-big { font-size: 24px; }
+  .mv-name { font-size: 17px; }
+  .mv-cell { font-size: 17px; }
+}
+.loot-info { font-size: 18px; }
+.li-sub { font-size: 17px; }
+.rarity-tag { font-size: 17px; }
+.acc-guest { font-size: 19px; }
+.acc-name { font-size: 19px; }
+.coins { font-size: 20px; }
+.acc-stats { font-size: 19px; }
+.econ-bar { font-size: 19px; }
+.econ-dim { font-size: 19px; }
+.acc-tag { font-size: 18px; }
+.over-reward { font-size: 26px; }
+.over-reward.dim { font-size: 19px; }
+.modal-x { font-size: 20px; }
+.modal-title { font-size: 24px; }
+.auth-err { font-size: 19px; }
+.auth-switch { font-size: 19px; }
+.shop-stats { font-size: 18px; }
+.shop-desc { font-size: 18px; }
+.cost-tag { font-size: 17px; }
+.owned-tag { font-size: 19px; }
+.mine-icon { font-size: 36px; }
+.budget { font-size: 20px; }
+.sq-member.empty { font-size: 18px; }
+.sq-name { font-size: 17px; }
+.sq-cost { font-size: 17px; }
+.sq-del { font-size: 18px; }
+.sq-pname { font-size: 19px; }
+.admin-amount { font-size: 20px; }
+.tutor-name { font-size: 20px; }
+.tutor-step { font-size: 18px; }
+.tutor-text { font-size: 20px; }
+.tutor-invite-text { font-size: 19px; }
+@media (max-width: 600px) {
+  .tutor-text { font-size: 19px; }
+}
+.admin-temp { font-size: 20px; }
+.admin-temp code { font-size: 21px; }
+.role-tag { font-size: 17px; }
+.ai-card b { font-size: 19px; }
+.ai-card span { font-size: 19px; }
+.lv-num { font-size: 24px; }
+.lv-desc { font-size: 18px; }
+.lv-rew { font-size: 17px; }
+.lv-st { font-size: 18px; }
+.codex-list { font-size: 20px; }
+.hs-tab { font-size: 20px; }
+.hs-tab small { font-size: 18px; }
+.rar-tag { font-size: 17px; }
+.ver-tag { font-size: 18px; }
+.cl-ver summary { font-size: 20px; }
+.cl-date { font-size: 18px; }
+.cl-now { font-size: 17px; }
+.modal-title { font-size: 28px; }
+.modal-x { font-size: 21px; }
+.vs { font-size: 30px; }
+.turn-label { font-size: 24px; }
+.timer { font-size: 30px; }
+.mv-label { font-size: 19px; }
+.warn { font-size: 20px; }
+.u-name { font-size: 23px; }
+.stat b { font-size: 21px; }
+.toast { font-size: 20px; }
+.ai-card b { font-size: 23px; }
+.sq-pick { font-size: 20px; }
+.hs-tab { font-size: 20px; }
+.tutor-name { font-size: 20px; }
+.ver-tag { font-size: 20px; }
+.cl-ver summary { font-size: 22px; }
+.rar-tag, .rarity-tag, .role-tag, .cost-tag { font-size: 19px; }
+@media (max-width: 600px) {
+  .modal-title { font-size: 25px; }
+}
+@media (max-width: 600px) {
+  .hud-buttons .btn { font-size: 20px; }
+}
+.rl-name { font-size: 17px; }
+.rl-odds { font-size: 18px; }
+.rl-got { font-size: 23px; }
+.music-btn { font-size: 22px; }
+.set-row { font-size: 23px; }
+.set-hint { font-size: 18px; }
+@media (max-width: 600px) {
+  .set-row { font-size: 20px; }
+}
+.net-ping { font-size: 17px; }
+.actions-title { letter-spacing: .5px; }
+
+/* ================= Читаемость и меньше лишнего (по отзывам) ================= */
+small { font-size: .92em; }
+.menu-box.panel { width: min(520px, 100%); }
+.menu-box .logo { margin-top: 18px; }
+.menu-box .subtitle { margin: 14px 0 22px; }
+.menu-actions { max-width: 420px; gap: 12px; }
+.play-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 12px 20px; }
+.play-btn:active:not(:disabled) { padding: 20px 12px 18px; }
+.play-main { font-size: 42px; letter-spacing: 3px; }
+.play-sub { font-size: 21px; color: #e3f7d2; }
+.menu-actions .btn.big { font-size: 26px; }
+.join-row .btn { flex: 1; padding-left: 6px; padding-right: 6px; }
+.friend-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--well); border: 3px solid var(--edge); }
+.friend-panel .field { max-width: none; width: 100%; margin: 0; }
+.friend-panel .open-rooms h3 { margin: 6px 0 6px; }
+.account-bar { margin: 0 auto 16px; max-width: 420px; }
+.econ-bar { margin: 10px auto 0; max-width: 420px; }
+.menu-box .online-info { text-align: center; margin-top: 14px; }
+
+.hud { justify-content: space-between; flex-wrap: nowrap; }
+.turn-box { flex: 1; min-width: 0; }
+.turn-label { font-size: 28px; }
+.action-bar { display: flex; gap: 8px; align-items: stretch; max-width: 100%; flex: none; height: 104px; }
+.moves-box { flex: 1; min-width: 0; height: auto; padding: 8px 12px; justify-content: center; }
+.moves-box.empty { align-items: flex-start; text-align: left; }
+.moves-box { overflow: hidden; min-height: 0; }
+.mv-hint { font-size: 23px; line-height: 1.15; color: var(--text); }
+.mv-sub { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 19px; color: var(--dim); margin-top: 6px; }
+.mv-unit { display: inline-flex; align-items: center; gap: 3px; }
+.mv-unit i { width: 13px; height: 13px; background: var(--well); border: 2px solid var(--edge); }
+.mv-unit i.ok { background: #22d3ee; }
+.mv-unit i.ok.act { background: #f87171; }
+.act-btns { display: flex; flex-direction: column; gap: 6px; justify-content: center; flex: none; }
+.act-btns .btn { font-size: 23px; padding-left: 12px; padding-right: 12px; }
+.loot-info { padding: 10px 12px; font-size: 18px; flex: none; }
+.log-panel { flex: 0 1 auto; min-height: 0; display: block; }
+.log-panel summary { cursor: pointer; list-style: none; }
+.log-panel summary::-webkit-details-marker { display: none; }
+.log-panel summary h3 { margin: 0; }
+.log-panel summary h3::after { content: ' ▸'; color: var(--dim); }
+.log-panel[open] summary h3::after { content: ' ▾'; }
+.log-panel .log { max-height: 240px; margin-top: 8px; }
+.side { overflow-y: auto; }
+
+@media (max-width: 900px) {
+  .board-wrap { height: calc(min(100vw - 16px, 70vh) + 120px); }
+  .action-bar { width: 100% !important; }
+  .side { overflow: visible; }
+}
+@media (max-width: 600px) {
+  .menu-box.panel { padding-top: 56px; }
+  .play-main { font-size: 36px; }
+  .menu-actions .btn.big { font-size: 23px; }
+  .hud { padding-right: 96px; }
+  .hud { flex-wrap: wrap; }
+  .loot-info { display: none; }
+  .turn-label { font-size: 23px; }
+  .mv-hint { font-size: 20px; }
+  .act-btns .btn { font-size: 19px; }
+}
+@media (max-width: 600px) { .board-wrap { height: calc(100vw - 16px + 124px); } }
+@media (max-width: 600px) {
+  .action-bar { height: 112px; }
+  .moves-box { padding: 6px 8px; }
+  .mv-hint { font-size: 19px; line-height: 1.05; }
+  .mv-sub { font-size: 17px; gap: 8px; margin-top: 4px; }
+  .act-btns .btn { padding-left: 8px; padding-right: 8px; }
+}
+.sq-pool { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+@media (max-width: 600px) {
+  .shop-item .shop-info { flex: 1 1 200px; }
+  .slot-name { font-size: 19px; word-break: normal; overflow-wrap: anywhere; }
+}
