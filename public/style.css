@@ -816,7 +816,9 @@ small { font-size: .92em; }
 }
 /* на широком экране проводник стоит справа и не закрывает поле */
 @media (min-width: 901px) {
-  .tutor { left: auto; right: 8px; bottom: 8px; transform: none; width: 340px; flex-direction: column; gap: 8px; }
+  .tutor { left: 8px; right: auto; bottom: 8px; transform: none; width: 290px; flex-direction: column; gap: 8px; }
+  /* под проводника слева освобождается место: он не закрывает ни поле, ни карточку юнита */
+  body:has(#tutor:not(.hidden)) #game .main { padding-left: 290px; }
   .tutor.pop { animation: enterUp .25s steps(4); }
   .tutor-avatar { width: 48px; height: 48px; }
 }

@@ -1201,10 +1201,12 @@
     if (!R.canUseUnit(view, su)) return 'За ход — только 2 юнита';
     const mv = R.canMove(view, su) && R.moveCells(view, su).length > 0;
     const hit = R.canShoot(view, su) && R.targets(view, su, 'normal').length > 0;
+    const star = T.ability && R.canAct(view, su) && R.abilityTargets(view, su).length > 0;
     if (mv && hit) return 'Голубая клетка — идти, красная рамка — бить';
+    if (mv && star) return 'Голубая клетка — идти, ★ в карточке — способность';
     if (hit) return 'Бей врага в красной рамке';
     if (mv) return 'Нажми на голубую клетку, чтобы пойти';
-    if (T.ability && R.abilityTargets(view, su).length) return 'Можно применить способность ★';
+    if (star) return 'Нажми ★ в карточке — это способность';
     return 'Этот юнит закончил — выбери другого';
   }
   function renderMoves() {
