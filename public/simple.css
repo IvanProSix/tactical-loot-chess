@@ -227,3 +227,14 @@ small { font-size: .92em; }
   .shop-item .shop-info { flex: 1 1 200px; }
   .slot-name { font-size: 19px; word-break: normal; overflow-wrap: anywhere; }
 }
+
+/* ежедневная награда и рудник — вплотную к блоку аккаунта и компактно, чтобы «Играть» оставалась на первом экране */
+.account-bar { padding: 8px 10px; gap: 6px; }
+.account-bar:has(+ .econ-bar:not(.hidden)) { margin-bottom: 6px; }
+.econ-bar { margin: 0 auto 14px; gap: 6px; }
+.econ-cell { padding: 4px 8px; gap: 4px 10px; }
+.menu-box .subtitle { margin: 10px 0 14px; }
+/* рудник: две строки текста и кнопка справа — крупно и без переносов посередине фразы */
+.mine-cell { flex-wrap: nowrap; justify-content: space-between; text-align: left; }
+.mine-cell .econ-dim { display: block; }
+.mine-cell .btn { flex: none; }

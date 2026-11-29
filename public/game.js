@@ -334,7 +334,7 @@
     const left = Math.max(0, m.nextInMs - (Date.now() - profileAt));
     const mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000);
     $('econBar').innerHTML = `<div class="econ-cell">${daily}</div>
-      <div class="econ-cell mine-cell"><span>⛏ Рудник ур.${m.level}: <b>${m.stored}</b>/${m.cap} 💰 <span class="econ-dim">· +${m.rate}/ч${m.full ? ' · склад полон!' : ` · через ${mm}:${String(ss).padStart(2, '0')}`}</span></span>
+      <div class="econ-cell mine-cell"><span>⛏ Рудник ур.${m.level}: <b>${m.stored}</b>/${m.cap}&nbsp;💰 <span class="econ-dim">· +${m.rate}/ч${m.full ? ' · склад полон!' : ` · через ${mm}:${String(ss).padStart(2, '0')}`}</span></span>
         <button id="btnMine" class="btn small" ${m.stored > 0 ? '' : 'disabled'}>Собрать</button></div>`;
     const db = $('btnDaily');
     if (db) db.onclick = () => socket.emit('claimDaily', null, (r) => {
@@ -918,7 +918,7 @@
       rooms.append($('onlineInfo'));
       $('menuCols').prepend(rooms);
     } else {
-      box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('accountBar'), acts, $('econBar'), $('onlineInfo'), $('tutorInvite'), $('menuCols'));
+      box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('accountBar'), $('econBar'), acts, $('onlineInfo'), $('tutorInvite'), $('menuCols'));
       acts.append($('btnRouletteBig'), $('btnPlay'), $('mainRow'), friend, $('moreRow'));
       $('mainRow').append($('btnFriend'), $('btnCampaign'));
       $('moreRow').append($('btnTutorial'), $('btnVsAI'), $('btnCodex'));
