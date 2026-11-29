@@ -238,3 +238,4 @@ small { font-size: .92em; }
 .mine-cell { flex-wrap: nowrap; justify-content: space-between; text-align: left; }
 .mine-cell .econ-dim { display: block; }
 .mine-cell .btn { flex: none; }
+.econ-bar .mine-cell { order: -1; } /* рудник выше ежедневной награды */
