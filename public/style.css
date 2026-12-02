@@ -776,3 +776,11 @@ body { line-height: 1.25; }
 .btn.end-glow { animation: endGlow 1s steps(2) infinite; position: relative; z-index: 2; }
 @keyframes endGlow { 0%, 100% { box-shadow: 0 0 0 3px var(--yellow), inset 0 3px 0 rgba(255,255,255,.16); } 50% { box-shadow: 0 0 0 3px transparent, inset 0 3px 0 rgba(255,255,255,.16); background: var(--bh); } }
 @media (prefers-reduced-motion: reduce) { .btn.end-glow { animation: none; box-shadow: 0 0 0 3px var(--yellow); } }
+/* таблица рекордов */
+.board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.board li { display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; padding: 6px 10px; background: var(--well); border: 2px solid var(--edge); font-size: 17px; }
+.board li.me { border-color: var(--yellow); background: #2f2c26; }
+.board .b-place { text-align: center; color: var(--yellow); }
+.board .b-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.board .b-val { color: var(--yellow); white-space: nowrap; }
+.board .b-val small { color: var(--dim); }

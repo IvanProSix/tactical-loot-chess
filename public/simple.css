@@ -246,3 +246,5 @@ small { font-size: .92em; }
 #btnCreate { --b: #4f9a37; --bh: #5fb142; --bt: #fbffe9; } /* в простом меню она внутри синей панели «С другом» и остаётся зелёной */
 .rs-name { font-size: 20px; }
 .rs-hint { font-size: 18px; }
+.board li { font-size: 21px; }
+#moreRow { display: grid; grid-template-columns: 1fr 1fr; } /* четыре кнопки — сеткой 2×2 */

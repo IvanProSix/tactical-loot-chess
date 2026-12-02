@@ -116,11 +116,13 @@ function newCode() {
 // Настройки комнаты для игры с другом: время на ход (0 — без лимита) и количество ящиков с лутом
 const TURN_TIMES = [30, 60, 90, 120, 0];
 const LOOT_MODES = ['off', 'normal', 'more'];
-const defaultSettings = () => ({ turnTime: R.TURN_SECONDS, loot: 'normal' });
+const TURN_MODES = ['turns', 'simul']; // по очереди / одновременно
+const defaultSettings = () => ({ turnTime: R.TURN_SECONDS, loot: 'normal', mode: 'turns' });
 function cleanSettings(d) {
   const s = defaultSettings();
   if (d && TURN_TIMES.includes(Number(d.turnTime))) s.turnTime = Number(d.turnTime);
   if (d && LOOT_MODES.includes(d.loot)) s.loot = d.loot;
+  if (d && TURN_MODES.includes(d.mode)) s.mode = d.mode;
   return s;
 }
 // время на ход в мс; 0 — без лимита. В старых сохранённых партиях настройки нет — там 60 с
@@ -250,6 +252,8 @@ function createGame(room) {
   const st = room.settings || defaultSettings();
   g.turnTime = room.bot ? 0 : st.turnTime; // с ботом и в обучении спешить некуда — без лимита времени
   g.loot = st.loot;
+  g.simul = !room.bot && !room.solo && st.mode === 'simul'; // одновременные ходы — только в бою двух людей
+  if (g.simul) g.plans = freshPlans();
   g.turnEndsAt = g.turnTime ? Date.now() + turnMsOf(g) : 0;
   generateWalls(g);
   placeUnits(g, {
@@ -1086,7 +1090,7 @@ function performAction(g, side, a) {
       case 'endTurn': endTurn(g, 'manual'); break;
       default: err = 'Неизвестное действие';
     }
-    if (!err && a.type !== 'endTurn' && !checkWinner(g, side) && R.shouldAutoEnd(g)) {
+    if (!err && a.type !== 'endTurn' && !checkWinner(g, side) && !g.noAutoEnd && R.shouldAutoEnd(g)) {
       endTurn(g, 'auto');
     }
   } catch (e) {
@@ -1121,6 +1125,7 @@ function scheduleTurnTimer(room) {
   const turnNo = g.turnNo;
   room.turnTimer = setTimeout(() => {
     if (room.game !== g || room.phase !== 'game' || g.turnNo !== turnNo) return;
+    if (g.simul) return resolveSimul(room, 'timeout');
     g.events = [];
     endTurn(g, 'timeout');
     const events = g.events;
@@ -1135,17 +1140,23 @@ function sapperSees(g, viewer, m) {
   if (viewer !== 'blue' && viewer !== 'red') return false;
   return g.units.some((u) => u.alive && u.side === viewer && R.UNIT_TYPES[u.type].mineSight && R.cheb(u, m) <= R.UNIT_TYPES[u.type].mineSight);
 }
-function stateFor(room, viewer) {
-  const g = room.game;
+function stateFor(room, viewer, gOverride, opts) {
+  const real = room.game;
+  let g = gOverride || real;
   if (!g) return null;
   const seeAll = viewer === 'both';
+  const seat = viewer === 'blue' || viewer === 'red';
+  const simul = !!(real && real.simul && real.plans && room.phase === 'game');
+  const resolving = !!(opts && opts.resolving);
+  if (simul && seat && !gOverride && (real.plans[viewer].actions.length || (room.sandbox && room.sandbox[viewer]))) g = sandboxFor(room, viewer);
+  const turn = simul && seat ? (resolving || real.plans[viewer].done ? R.other(viewer) : viewer) : g.turn;
   const pl = (s) => (room.slots[s] ? { name: room.slots[s].name, connected: room.slots[s].connected } : null);
   return {
     gameId: g.id,
     phase: room.phase,
     solo: room.solo,
     you: viewer,
-    turn: g.turn,
+    turn,
     round: g.round,
     turnNo: g.turnNo,
     turnLeftMs: room.phase === 'game' && g.turnEndsAt ? Math.max(0, g.turnEndsAt - Date.now()) : 0,
@@ -1153,7 +1164,11 @@ function stateFor(room, viewer) {
     countdownMs: room.phase === 'game' && g.goAt ? Math.max(0, g.goAt - Date.now()) : 0,
     loot: g.loot || 'normal',
     activated: g.activated.slice(),
-    winner: g.winner,
+    winner: g.sim ? null : g.winner, // победа в черновике хода — ещё не победа
+    simul: simul ? {
+      you: seat && real.plans[viewer].done, opp: seat && real.plans[R.other(viewer)].done,
+      planned: seat ? real.plans[viewer].actions.length : 0, resolving,
+    } : null,
     walls: g.walls.map((w) => ({ x: w.x, y: w.y })),
     units: g.units.filter((u) => seeAll || u.side === viewer || !R.isHidden(g, u))
       .map((u) => Object.assign({}, u, { item: itemCopy(u.item) })),
@@ -1161,7 +1176,7 @@ function stateFor(room, viewer) {
     luckBuff: { blue: g.luckBuff.blue && Object.assign({}, g.luckBuff.blue), red: g.luckBuff.red && Object.assign({}, g.luckBuff.red) },
     crates: g.crates.map((c) => ({ id: c.id, x: c.x, y: c.y })), // содержимое ящика скрыто
     mines: g.mines.filter((m) => seeAll || m.side === viewer || sapperSees(g, viewer, m)).map((m) => ({ id: m.id, x: m.x, y: m.y, side: m.side, dmg: m.dmg })),
-    log: g.log.filter((l) => l.vis === 'all' || seeAll || l.vis === viewer).slice(-100)
+    log: (simul ? real : g).log.filter((l) => l.vis === 'all' || seeAll || l.vis === viewer).slice(-100)
       .map((l) => ({ id: l.id, text: l.text, cls: l.cls, tier: l.tier })),
     players: { blue: pl('blue'), red: pl('red') },
     rematch: Object.assign({}, room.rematch),
@@ -1211,6 +1226,7 @@ function startGame(room, solo) {
   if (room.game.turnEndsAt) room.game.turnEndsAt += START_DELAY_MS; // первый ход начинается после отсчёта
   room.game.goAt = Date.now() + START_DELAY_MS; // клиент показывает отсчёт «3-2-1», пока не наступит это время
   room.phase = 'game';
+  room.sandbox = {};
   room.rematch = { blue: false, red: false };
   scheduleTurnTimer(room);
   emitLobby(room);
@@ -1330,6 +1346,101 @@ function startTutorial(room) {
   emitLobby(room);
   broadcastState(room, []);
   console.log(`[game] ${room.code}: обучение`);
+}
+
+// ---------------------------------------------------------------- Одновременные ходы
+// Оба игрока в одно время планируют ход на своей копии партии («черновике»). Когда оба закончили
+// (или вышло время), действия разыгрываются на настоящей партии по очереди: 1-е действие одного, 1-е другого,
+// 2-е одного… Кто начинает, меняется каждый раунд. Действие, ставшее невозможным (клетку заняли, цель ушла), срывается.
+function freshPlans() { return { blue: { done: false, actions: [] }, red: { done: false, actions: [] } }; }
+function sandboxFor(room, side) {
+  room.sandbox = room.sandbox || {};
+  if (room.sandbox[side]) return room.sandbox[side];
+  const g = room.game;
+  const sb = JSON.parse(JSON.stringify(g));
+  // как перебор ИИ: ящики не раскрываются, новых не падает, партия не заканчивается
+  sb.sim = true; sb.noAutoEnd = true; sb.events = null; sb.grabbed = { blue: 0, red: 0 };
+  sb.turn = side; sb.activated = [];
+  for (const a of g.plans[side].actions) performAction(sb, side, a); // после перезапуска сервера черновик собирается заново
+  room.sandbox[side] = sb;
+  return sb;
+}
+function sendToSide(room, side, events) {
+  for (const socket of roomSockets(room)) {
+    if (viewerOf(socket, room) !== side) continue;
+    socket.emit('state', { state: stateFor(room, side), events: eventsFor(side, events) });
+  }
+}
+function simulAction(room, side, a) {
+  const g = room.game;
+  const plan = g.plans[side];
+  if (plan.done) return { err: 'Вы уже закончили ход — ждём соперника' };
+  if (a.type === 'endTurn') { commitPlan(room, side); return {}; }
+  const sb = sandboxFor(room, side);
+  const { err, events } = performAction(sb, side, a);
+  if (err) return { err };
+  plan.actions.push(JSON.parse(JSON.stringify(a)));
+  persistRoom(room);
+  sendToSide(room, side, events);
+  if (sb.winner || R.shouldAutoEnd(sb)) commitPlan(room, side); // делать больше нечего — ход отправляется сам
+  return {};
+}
+function commitPlan(room, side) {
+  const g = room.game;
+  g.plans[side].done = true;
+  if (g.plans[R.other(side)].done) return resolveSimul(room, 'ready');
+  persistRoom(room);
+  sendToSide(room, side, []);
+  sendToSide(room, R.other(side), []); // соперник видит, что этот игрок уже готов
+}
+function resolveSimul(room, reason) {
+  const g = room.game;
+  if (!g || !g.simul || room.phase !== 'game') return;
+  clearTimeout(room.turnTimer);
+  const base = JSON.parse(JSON.stringify(g)); // позиция до хода: с неё клиенты проигрывают анимации
+  if (reason === 'timeout') addLog(g, '⏱ Время вышло — выполняется то, что успели запланировать', 'sys');
+  const first = g.round % 2 ? 'blue' : 'red';
+  const order = [first, R.other(first)];
+  const act = { blue: [], red: [] };
+  const all = [];
+  const plans = g.plans;
+  const n = Math.max(plans.blue.actions.length, plans.red.actions.length);
+  g.noAutoEnd = true;
+  outer: for (let i = 0; i < n; i++) {
+    for (const side of order) {
+      const a = plans[side].actions[i];
+      if (!a) continue;
+      g.turn = side;
+      g.activated = act[side];
+      const { err, events } = performAction(g, side, a);
+      act[side] = g.activated;
+      if (err) {
+        const u = typeof a.unitId === 'string' && g.units.find((x) => x.id === a.unitId);
+        addLog(g, `✋ ${u ? label(u) : SIDE_NAME[side]}: действие сорвалось — ${err}`, 'sys', side);
+      } else all.push(...events);
+      if (g.winner) break outer;
+    }
+  }
+  g.noAutoEnd = false;
+  if (!g.winner) {
+    // конец раунда: эффекты конца хода обеих команд (турели, зомби, яд, перезарядки), затем новый раунд
+    g.events = [];
+    g.turn = 'blue'; g.activated = act.blue;
+    endTurn(g, 'manual');
+    if (!g.winner) { g.activated = act.red; endTurn(g, 'manual'); }
+    all.push(...g.events.filter((e) => e.type !== 'turn'));
+    g.events = null;
+    if (!g.winner) all.push({ type: 'simround', round: g.round, vis: 'all' });
+  }
+  g.plans = freshPlans();
+  room.sandbox = {};
+  // сначала все видят исходную позицию, затем анимации разыгранного хода
+  Object.defineProperty(base, 'room', { value: room });
+  for (const socket of roomSockets(room)) {
+    const v = viewerOf(socket, room);
+    socket.emit('state', { state: stateFor(room, v, base, { resolving: true }), events: [] });
+  }
+  broadcastState(room, all);
 }
 
 function surrender(room, loser) {
@@ -1636,6 +1747,10 @@ io.on('connection', (socket) => {
   });
 
   socket.on('listRooms', (cb) => { if (typeof cb === 'function') cb(publicRooms()); });
+  socket.on('leaderboard', async (cb) => {
+    if (typeof cb !== 'function') return;
+    try { cb(await A.leaderboard()); } catch (e) { console.error('[board]', e.message); cb({ error: 'Не удалось загрузить таблицу' }); }
+  });
 
   const roomSpam = () => hit('room:' + ip, 15, 10 * 60e3); // не больше 15 комнат за 10 минут с одного IP
   socket.on('createRoom', (cb) => {
@@ -1774,14 +1889,30 @@ io.on('connection', (socket) => {
     const g = room.game;
     const viewer = viewerOf(socket, room);
     if (!viewer) return fail('Вы наблюдатель');
-    if (viewer !== 'both' && viewer !== g.turn) return fail('Сейчас не ваш ход');
     delete a.retry;
+    if (g.simul && (viewer === 'blue' || viewer === 'red')) {
+      const r = simulAction(room, viewer, a);
+      if (r.err) return fail(r.err);
+      return done({ ok: true });
+    }
+    if (viewer !== 'both' && viewer !== g.turn) return fail('Сейчас не ваш ход');
     const { err, events } = performAction(g, g.turn, a);
     if (err) return fail(err);
     done({ ok: true });
     broadcastState(room, events);
   });
   socket.on('netping', (cb) => { if (typeof cb === 'function') cb(); }); // замер пинга клиентом
+  // одновременные ходы: начать планирование хода заново
+  socket.on('planReset', () => {
+    const room = cur();
+    const g = room && room.game;
+    const side = room && viewerOf(socket, room);
+    if (!g || !g.simul || room.phase !== 'game' || (side !== 'blue' && side !== 'red') || g.plans[side].done) return;
+    g.plans[side].actions = [];
+    if (room.sandbox) room.sandbox[side] = null;
+    persistRoom(room);
+    sendToSide(room, side, []);
+  });
 
   socket.on('surrender', () => {
     const room = cur();

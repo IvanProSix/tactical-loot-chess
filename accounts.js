@@ -52,6 +52,7 @@ class FileStore {
     this.flush();
   }
   async save(p) { this.data[p.id] = JSON.parse(JSON.stringify(p)); this.flush(); }
+  async all() { return Object.values(this.data).map((p) => JSON.parse(JSON.stringify(p))); }
   flush() {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.writeNow(), 300);
@@ -114,6 +115,10 @@ class PgStore {
   }
   async save(p) {
     await this.pool.query('UPDATE players SET data = $2, updated_at = now() WHERE id = $1', [p.id, p]);
+  }
+  async all() {
+    const r = await this.pool.query('SELECT data FROM players ORDER BY updated_at DESC LIMIT 5000');
+    return r.rows.map((x) => x.data);
   }
   async close() { await this.pool.end(); }
   // ---- сохранённые матчи
@@ -473,6 +478,30 @@ function campaignWin(p, level) {
   return { coins };
 }
 
+// ---------------------------------------------------------------- Таблица рекордов (по приколу)
+// Несколько списков по 10 мест; пересчёт не чаще раза в 30 секунд
+const BOARD_SIZE = 10;
+let boardCache = null, boardAt = 0;
+async function leaderboard() {
+  if (boardCache && Date.now() - boardAt < 30000) return boardCache;
+  const byId = new Map();
+  for (const p of await store.all()) byId.set(p.id, p);
+  for (const p of cache.values()) byId.set(p.id, p); // в памяти — самые свежие данные
+  const rows = [...byId.values()].map((p) => ({
+    name: p.name,
+    wins: (p.stats && p.stats.wins) || 0,
+    losses: (p.stats && p.stats.losses) || 0,
+    campaign: Math.min(R.CAMPAIGN.length, p.campaign || 0),
+    coins: Math.floor(p.coins || 0),
+    units: Array.isArray(p.unlocked) ? p.unlocked.filter((t) => R.UNIT_TYPES[t]).length : 0,
+  }));
+  const top = (key) => rows.filter((r) => r[key] > 0).sort((a, b) => b[key] - a[key] || a.name.localeCompare(b.name)).slice(0, BOARD_SIZE)
+    .map((r) => ({ name: r.name, value: r[key], losses: r.losses }));
+  boardCache = { wins: top('wins'), campaign: top('campaign'), coins: top('coins'), units: top('units'), players: rows.length };
+  boardAt = Date.now();
+  return boardCache;
+}
+
 function profileView(p) {
   return {
     name: p.name, admin: isAdmin(p), adminFull: isFullAdmin(p), coins: p.coins, campaign: p.campaign || 0, unlocked: p.unlocked.slice(), squad: p.squad.slice(),
@@ -481,6 +510,7 @@ function profileView(p) {
 }
 
 module.exports = {
+  leaderboard,
   pickByRarity,
   rooms: {
     save: (code, data) => store.saveRoom(code, data),

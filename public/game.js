@@ -384,6 +384,7 @@
     if (kind === 'hotseat') { hs = null; renderHotseat(); }
     if (kind === 'roulette') renderRoulette();
     if (kind === 'settings') renderSettings();
+    if (kind === 'records') renderRecords();
   }
   function closeModal() {
     if (rouletteSpinning) return; // юнит уже выдан — дождёмся остановки ленты
@@ -921,14 +922,14 @@
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('tutorInvite'), $('accountBar'), $('econBar'), $('nameField'), acts, $('menuCols'), friend, $('btnPlay'));
       acts.append($('btnRouletteBig'), $('btnCreate'), $('mainRow'), $('joinRow'), $('btnSolo'), $('moreRow'));
       $('mainRow').append($('btnVsAI'), $('btnCampaign'));
-      $('moreRow').append($('btnTutorial'), $('btnCodex'));
+      $('moreRow').append($('btnTutorial'), $('btnCodex'), $('btnRecords'));
       rooms.append($('onlineInfo'));
       $('menuCols').prepend(rooms);
     } else {
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('accountBar'), $('econBar'), acts, $('onlineInfo'), $('tutorInvite'), $('menuCols'));
       acts.append($('btnRouletteBig'), $('btnPlay'), $('mainRow'), friend, $('moreRow'));
       $('mainRow').append($('btnFriend'), $('btnCampaign'));
-      $('moreRow').append($('btnTutorial'), $('btnVsAI'), $('btnCodex'));
+      $('moreRow').append($('btnTutorial'), $('btnVsAI'), $('btnCodex'), $('btnRecords'));
       friend.append($('nameField'), $('btnCreate'), $('joinRow'), $('btnSolo'), rooms);
     }
     show($('btnPlay'), !classic);
@@ -993,6 +994,36 @@
     if (open) refreshRooms();
   }
   $('btnFriend').onclick = () => showFriendPanel($('friendPanel').classList.contains('hidden'));
+
+  // ---- таблица рекордов (по приколу): несколько списков по 10 мест
+  const BOARD_TABS = [
+    ['wins', 'Победы', 'Победы над живыми игроками с аккаунтом (засчитанные матчи)', (r) => `${r.value} <small>/ ${r.losses} пораж.</small>`],
+    ['campaign', 'Кампания', 'Сколько уровней кампании пройдено', (r) => `${r.value} из ${R.CAMPAIGN.length}`],
+    ['coins', 'Богачи', 'Монет на счету прямо сейчас', (r) => `${r.value} 💰`],
+    ['units', 'Коллекция', 'Сколько юнитов открыто', (r) => `${r.value}`],
+  ];
+  let boardTab = 'wins', board = null;
+  function renderRecords() {
+    const tab = BOARD_TABS.find((t) => t[0] === boardTab);
+    const list = board && board[boardTab];
+    const me = profile && profile.name;
+    const medal = ['🥇', '🥈', '🥉'];
+    let body;
+    if (!board) body = '<p class="econ-dim">Загружаем…</p>';
+    else if (board.error) body = `<p class="econ-dim">${esc(board.error)}</p>`;
+    else if (!list.length) body = '<p class="econ-dim">Тут пока пусто — займите первое место!</p>';
+    else body = `<ol class="board">${list.map((r, i) => `<li class="${r.name === me ? 'me' : ''}"><span class="b-place">${medal[i] || i + 1}</span><span class="b-name">${esc(r.name)}</span><span class="b-val">${tab[3](r)}</span></li>`).join('')}</ol>`;
+    $('modalBody').innerHTML = `<h2 class="modal-title">Рекорды</h2>
+      <div class="codex-tabs">${BOARD_TABS.map(([k, n]) => `<button class="btn small${k === boardTab ? ' primary' : ''}" data-board="${k}">${n}</button>`).join('')}</div>
+      <div class="econ-dim" style="margin-bottom:8px">${tab[2]}. В таблице только игроки с аккаунтом${board && board.players ? ` (всего: ${board.players})` : ''}.</div>
+      ${body}${profile ? '' : '<p class="econ-dim">Войдите в аккаунт, чтобы попасть в таблицу.</p>'}`;
+    for (const b of $('modalBody').querySelectorAll('[data-board]')) b.onclick = () => { boardTab = b.dataset.board; Sound.click(); renderRecords(); };
+  }
+  $('btnRecords').onclick = () => {
+    board = null;
+    openModal('records');
+    socket.emit('leaderboard', (d) => { board = d || { error: 'Нет ответа' }; if (modalKind === 'records') renderRecords(); });
+  };
 
   // ------------------------------------------------------------ ИИ, кампания, справочник
   const CAMP_KEY = 'tlc_campaign'; // прогресс кампании гостя (на этом устройстве)
@@ -1162,6 +1193,7 @@
       <li><b>Голубые клетки</b> — куда пойти, <b>красные рамки</b> — кого можно атаковать, <b>оранжевые</b> — таран Слоника. Наведи курсор на врага — увидишь урон.</li>
       <li><b>Стены и Преграды</b> закрывают движение и линию огня. Гранаты летят навесом.</li>
       <li><b>Ящики</b> с лутом падают каждые 2 раунда (позже — чаще). Наступи на ящик — получишь предмет.</li>
+      <li><b>Одновременные ходы</b> (настройка комнаты): оба игрока планируют ход в одно время. Потом действия выполняются по очереди — 1-е действие одного, 1-е другого и так далее; кто начинает, меняется каждый раунд. Если клетку уже заняли или цель ушла, действие срывается.</li>
       <li><b>Таймер</b> хода в бою с другом — 60 секунд (в комнате можно выбрать от 30 секунд до «без лимита»). Не успел — ход переходит сопернику. С ботами и в кампании время не ограничено.</li>
       <li><b>Управление</b>: ЛКМ — выбрать/ходить/атаковать, ПКМ или Esc — отмена, Enter — конец хода, Tab — следующий юнит, M — звук. На телефоне — касание и кнопка «Отмена».</li>
       <li><b>Роли</b>: ${Object.values(R.ROLES).map((r) => `<span style="color:${r.color}">${r.icon} ${r.name}</span>`).join(' · ')}.</li></ul>`,
@@ -1259,6 +1291,15 @@
   }
 
   // ---- окошко «Осталось ходов» под доской
+  // одновременные ходы: что показать, пока свой ход уже отправлен
+  function simWait() {
+    const sim = state && state.simul;
+    if (!sim) return null;
+    if (sim.resolving) return 'Ходы выполняются…';
+    if (sim.you) return 'Ход отправлен — ждём соперника…';
+    return null;
+  }
+  let oppReadyRound = null;
   function movesLeft() {
     const own = view.units.filter((u) => u.alive && u.side === view.turn && !R.UNIT_TYPES[u.type].static && !R.UNIT_TYPES[u.type].auto);
     let n = 0;
@@ -1290,7 +1331,7 @@
     } else if (noMovesFlash) {
       html = noMoves(`Ход переходит к ${{ blue: "Синим", red: "Красным" }[R.other(noMovesFlash)]}…`);
     } else if (!side) {
-      html = noMoves(view.you ? 'Сейчас ходит соперник — ждите своей очереди' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`);
+      html = noMoves(simWait() || (view.you ? 'Сейчас ходит соперник — ждите своей очереди' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`));
     } else {
       const { n, slots } = movesLeft();
       if (n === 0) {
@@ -1359,7 +1400,7 @@
       cls += ' empty';
       html = line(`Ход переходит к ${{ blue: 'Синим', red: 'Красным' }[R.other(noMovesFlash)]}…`);
     } else if (!side) {
-      html = line(view.you ? 'Ход соперника…' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`);
+      html = line(simWait() || (view.you ? 'Ход соперника…' : `Ходят ${SIDE_RU[view.turn].toLowerCase()}`));
     } else {
       const { n, slots } = movesLeft();
       if (n === 0) {
@@ -1697,6 +1738,17 @@
         await wait(350);
         return;
       }
+      case 'simround': {
+        view.turn = view.you === 'blue' || view.you === 'red' ? view.you : 'blue';
+        view.round = e.round;
+        view.activated = [];
+        for (const x of view.units) { x.moved = false; x.acted = false; x.attacked = false; }
+        selectedId = null; mode = 'normal';
+        showBanner(`РАУНД ${e.round}: ВАШ ХОД`, view.turn);
+        Sound.turn();
+        await wait(500);
+        break;
+      }
       case 'gameover':
         await wait(400);
         return;
@@ -1937,6 +1989,7 @@
   // ---- настройки комнаты: менять может любой из двух игроков, готовность при этом снимается у обоих
   const TIME_OPTS = [[30, '30 с'], [60, '60 с'], [90, '90 с'], [120, '2 мин'], [0, 'Без лимита']];
   const LOOT_OPTS = [['off', 'Нет'], ['normal', 'Обычно'], ['more', 'Чаще']];
+  const MODE_OPTS = [['turns', 'По очереди'], ['simul', 'Одновременно']];
   let settingsMine = false; // настройки только что поменял этот игрок — подсказку о смене не показываем
   function renderRoomSettings(seated) {
     const box = $('roomSettings');
@@ -1952,7 +2005,8 @@
     const can = seated && lobby.phase === 'lobby';
     const row = (name, key, opts) => `<div class="rs-row"><span class="rs-name">${name}</span><div class="rs-opts">` +
       opts.map(([v, t]) => `<button class="btn small${st[key] === v ? ' active' : ''}" data-rs="${key}" data-v="${v}" ${can ? '' : 'disabled'}>${t}</button>`).join('') + '</div></div>';
-    box.innerHTML = '<h3>Настройки комнаты</h3>' + row('Время на ход', 'turnTime', TIME_OPTS) + row('Ящики с лутом', 'loot', LOOT_OPTS) +
+    box.innerHTML = '<h3>Настройки комнаты</h3>' + row('Ходы', 'mode', MODE_OPTS) + row('Время на ход', 'turnTime', TIME_OPTS) + row('Ящики с лутом', 'loot', LOOT_OPTS) +
+      (st.mode === 'simul' ? '<div class="rs-hint">Одновременно: оба планируют ход в одно время, потом ходы выполняются вместе — действие одного, действие другого. Кто занял клетку или ушёл из-под выстрела раньше, тот и успел.</div>' : '') +
       (can ? '<div class="rs-hint">Любая смена настроек снимает готовность у обоих.</div>' : '');
     for (const b of box.querySelectorAll('[data-rs]')) b.onclick = () => {
       const k = b.dataset.rs, v = k === 'turnTime' ? Number(b.dataset.v) : b.dataset.v;
@@ -1981,18 +2035,24 @@
     const tl = $('turnLabel');
     const side = view.turn;
     let txt;
+    const sim = state.simul;
     if (view.winner) txt = 'ИГРА ОКОНЧЕНА';
+    else if (sim) txt = sim.resolving ? 'ХОДЫ ВЫПОЛНЯЮТСЯ' : sim.you ? 'ЖДЁМ СОПЕРНИКА' : '▶ ВАШ ХОД';
     else if (view.you === 'both') txt = `ХОД ${SIDE_GEN[side]}`;
     else if (view.you === side) txt = '▶ ВАШ ХОД';
     else txt = `ХОД ${SIDE_GEN[side]}`;
     tl.textContent = txt;
-    tl.className = 'turn-label ' + side;
+    tl.className = 'turn-label ' + (sim && view.you !== 'both' && view.you ? view.you : side);
+    // одновременные ходы: соперник уже всё спланировал — подсказываем один раз за раунд
+    const oppReady = !!(sim && sim.opp && !sim.you && !sim.resolving);
+    if (oppReady && oppReadyRound !== view.round) { oppReadyRound = view.round; toast('Соперник уже спланировал ход'); }
+    $('btnPlanReset').classList.toggle('hidden', !(sim && !sim.you && !sim.resolving && sim.planned > 0 && !view.winner));
     Sound.setIntensity(view.round >= 10); // затянувшийся бой — музыка напряжённее
     // боевая тема — только после отсчёта «3-2-1» (и снова после реванша)
     if (state.phase !== 'over' && screenNow === 'game') Sound.music(countdownActive ? null : 'battle');
     const foe = view.you === 'blue' || view.you === 'red' ? view.players && view.players[R.other(view.you)] : null;
     if (classicUI()) $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `ИИ: ${R.AI_LEVELS[state.ai.level] || ''}`}` : view.you === 'both' ? ' · тест на 1 ПК' : view.you ? ` · вы за ${SIDE_RU[view.you]}` : ' · наблюдатель');
-    else $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `бот: ${(R.AI_LEVELS[state.ai.level] || '').toLowerCase()}`}` : view.you === 'both' ? ' · вдвоём' : view.you ? ` · соперник: ${foe ? foe.name : '—'}` : ' · вы наблюдатель');
+    else $('roundLabel').textContent = `Раунд ${view.round}` + (state.simul ? ' · одновременно' + (state.simul.opp && !state.simul.you ? ', соперник готов' : '') : '') + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `бот: ${(R.AI_LEVELS[state.ai.level] || '').toLowerCase()}`}` : view.you === 'both' ? ' · вдвоём' : view.you ? ` · соперник: ${foe ? foe.name : '—'}` : ' · вы наблюдатель');
     renderLootInfo();
 
     const box = $('actionsBox');
@@ -2358,6 +2418,7 @@
   $('btnSurrender').onclick = () => { if (confirm('Сдаться и завершить матч?')) socket.emit('surrender'); };
   $('btnLeaveGame').onclick = () => socket.emit('leaveRoom');
   $('btnCancel').onclick = () => cancel();
+  $('btnPlanReset').onclick = () => { if (!canInput()) return; Sound.click(); select(null); socket.emit('planReset'); };
   $('btnRematch').onclick = () => { Sound.unlock(); socket.emit('rematch'); };
   $('btnToLobby').onclick = () => socket.emit('toLobby');
   $('btnToMenu').onclick = () => socket.emit('leaveRoom');
