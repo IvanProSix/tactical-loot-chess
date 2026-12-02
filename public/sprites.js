@@ -98,6 +98,42 @@ const Sprites = (() => {
       '....kGGk.kGGk...',
       '....kkk...kkk...',
     ],
+    elf: [
+      '..........kkk...',
+      '.........kyyyk..',
+      '........kTtk....',
+      '.......kLTtk....',
+      '......kLTTtk....',
+      '.....kLTTTTtk...',
+      '...kwwwwwwwwk...',
+      '.k.kssssssssk.k.',
+      '.kssskssssksssk.',
+      '..kksrssssrskk..',
+      '....kssssssk....',
+      '...kkwwwwwwkkyk.',
+      '..ksTTTTTTskryrk',
+      '..kTkkyykTkkyyyk',
+      '....kEEkEEkkryrk',
+      '...kkkk.kkkkkkkk',
+    ],
+    gift: [
+      '................',
+      '....kk....kk....',
+      '...kLTk..kTLk...',
+      '...kTTTkkTTTk...',
+      '....kkkTTkkk....',
+      '.kkkkkkTTkkkkkk.',
+      '.kwwwwwTTwwwwwk.',
+      '.kwpwwwTTwwwpwk.',
+      '.kTTTTTTTTTTTTk.',
+      '.kwwwwwTTwwwwwk.',
+      '.kwpwwwTTwwwpwk.',
+      '.kwwwwwTTwwwwwk.',
+      '.kpwwwwTTwwwwpk.',
+      '.kwwwwwTTwwwwwk.',
+      '.kkkkkkkkkkkkkk.',
+      '................',
+    ],
     medic: [
       '................',
       '.....kkkkkk.....',
@@ -1040,7 +1076,8 @@ const Sprites = (() => {
 
   const UNIT_TYPES = ['commander', 'assault', 'sniper', 'scout', 'medic', 'grenadier', 'heavy', 'engineer',
     'saboteur', 'drone', 'shieldbearer', 'signaller', 'turret', 'elephant', 'tracker', 'icemage',
-    'necromancer', 'zombie', 'paramedic', 'poisoner', 'skeleton', 'sapper', 'defender', 'barrier', 'bishop', 'sosud', 'liquidator'];
+    'necromancer', 'zombie', 'paramedic', 'poisoner', 'skeleton', 'sapper', 'defender', 'barrier', 'bishop', 'sosud', 'liquidator', 'elf'];
+  const TEAMED = new Set(UNIT_TYPES.concat(['gift'])); // спрайты, перекрашиваемые в цвет команды
   const cache = new Map();
 
   // Нормализация: каждая строка ровно 16 символов (защита от опечаток в матрицах)
@@ -1118,7 +1155,7 @@ const Sprites = (() => {
   function init() {
     for (const [name, raw] of Object.entries(DATA)) {
       const rows = norm(raw, name);
-      const teams = UNIT_TYPES.includes(name) ? ['blue', 'red', 'neutral'] : ['neutral'];
+      const teams = TEAMED.has(name) ? ['blue', 'red', 'neutral'] : ['neutral'];
       for (const t of teams) {
         cache.set(`${name}|${t}|`, bake(rows, t, '', NO_SHADE.has(name), SPAL[name], VOLUME.has(name) ? { tint: VOLUME.get(name) } : null));
         cache.set(`${name}|${t}|flash`, bake(rows, t, 'flash', true, SPAL[name]));
@@ -1127,7 +1164,7 @@ const Sprites = (() => {
   }
 
   function get(name, team, mode) {
-    const t = UNIT_TYPES.includes(name) ? (team || 'neutral') : 'neutral';
+    const t = TEAMED.has(name) ? (team || 'neutral') : 'neutral';
     return cache.get(`${name}|${t}|${mode || ''}`);
   }
   const icon = (item) => get('i_' + item);

@@ -154,7 +154,7 @@ function serializeRoom(room) {
     slots[s] = sl ? { token: sl.token, name: sl.name, ready: sl.ready, playerId: sl.playerId || null, squad: sl.squad, bot: !!sl.bot } : null;
   }
   // g.room — неперечисляемое свойство, в JSON не попадает
-  const bot = room.bot ? { side: room.bot.side, mode: room.bot.mode, level: room.bot.level, campaign: room.bot.campaign || null, name: room.bot.name, budget: room.bot.budget, randomSquad: room.bot.randomSquad } : null;
+  const bot = room.bot ? { side: room.bot.side, mode: room.bot.mode, level: room.bot.level, campaign: room.bot.campaign || null, event: room.bot.event || null, name: room.bot.name, budget: room.bot.budget, randomSquad: room.bot.randomSquad } : null;
   return { slots, phase: room.phase, solo: room.solo, tutorial: !!room.tutorial, bot, game: room.game, rematch: room.rematch, rewards: room.rewards || null, settings: room.settings };
 }
 function persistRoom(room) {
@@ -422,7 +422,7 @@ function damage(g, t, amount, opts) {
     t.alive = false;
     t.item = null;
     t.diedRound = g.round; // для воскрешения Парамедиком
-    t.poisoned = 0; t.poisonStacks = 0; t.frozen = 0;
+    t.poisoned = 0; t.poisonStacks = 0; t.frozen = 0; t.burning = 0;
     ev(g, 'death', { unitId: t.id, x: t.x, y: t.y });
     addLog(g, `☠ ${label(t)} уничтожен!`, 'death');
     if (t.type === 'necromancer') crumbleZombies(g, t);
@@ -437,6 +437,49 @@ function crumbleZombies(g, necro) {
     ev(g, 'death', { unitId: z.id, x: z.x, y: z.y, crumble: true });
   }
   if (zs.length) addLog(g, `💀 Зомби ${SIDE_GEN[necro.side]} рассыпаются в прах (${zs.length})`, 'death');
+}
+// ---- Подарок Эльфа, открытый врагом: одно из четырёх проклятий
+const CURSE_KINDS = Object.keys(R.CURSES);
+function giftCurse(g, u, crate) {
+  const kind = CURSE_KINDS[rnd(CURSE_KINDS.length)];
+  ev(g, 'giftopen', { unitId: u.id, x: crate.x, y: crate.y, curse: kind });
+  addLog(g, `🎁 ${label(u)} открывает чужой подарок — сюрприз: ${R.CURSES[kind]}!`, 'dmg');
+  if (kind === 'burn') {
+    u.burning = Math.max(u.burning || 0, R.GIFT.burn.turns);
+    ev(g, 'burn', { unitId: u.id, turns: u.burning });
+    addLog(g, `🔥 ${label(u)} горит: −${R.GIFT.burn.dmg} HP в конце своего хода ещё ${u.burning} хода (Медик потушит)`, 'dmg');
+  } else if (kind === 'poison') {
+    u.poisonStacks = Math.min(R.POISON.maxStacks, (u.poisonStacks || 0) + 1);
+    u.poisoned = R.POISON.turns;
+    ev(g, 'poison', { unitId: u.id, turns: u.poisoned, stacks: u.poisonStacks });
+    addLog(g, `☠ ${label(u)} отравлен: яд ×${u.poisonStacks} на ${R.POISON.turns} хода`, 'dmg');
+  } else if (kind === 'freeze') {
+    u.frozen = Math.max(u.frozen || 0, R.GIFT.freeze);
+    ev(g, 'freeze', { unitId: u.id, turns: u.frozen });
+    addLog(g, `❄ ${label(u)} заморожен: не может двигаться ${u.frozen} хода`, 'shield');
+  } else {
+    // ток бьёт открывшего и перескакивает на его соседей, а от них — дальше (не больше 3 соседей)
+    const chain = [u];
+    for (let i = 0; i < chain.length && chain.length < 1 + R.GIFT.shock.max; i++) {
+      for (const o of g.units) {
+        if (chain.length >= 1 + R.GIFT.shock.max) break;
+        if (o.alive && o.side === u.side && !chain.includes(o) && !R.UNIT_TYPES[o.type].static && R.cheb(o, chain[i]) <= 1) chain.push(o);
+      }
+    }
+    ev(g, 'shock', { unitId: u.id, chain: chain.map((o) => ({ id: o.id, x: o.x, y: o.y })) });
+    addLog(g, `⚡ Удар током: ${label(u)}${chain.length > 1 ? ` и ещё ${chain.length - 1} рядом` : ''}`, 'dmg');
+    chain.forEach((o, i) => damage(g, o, i === 0 ? R.GIFT.shock.dmg : R.GIFT.shock.chain));
+  }
+}
+// Горение: в конце хода своей команды горящий теряет HP (щит не спасает)
+function burnTick(g, side) {
+  for (const u of g.units) {
+    if (!u.alive || u.side !== side || !(u.burning > 0)) continue;
+    u.burning--;
+    ev(g, 'burntick', { unitId: u.id, left: u.burning, dmg: R.GIFT.burn.dmg });
+    addLog(g, `🔥 Огонь: ${label(u)} −${R.GIFT.burn.dmg} HP${u.burning ? ` (ещё ${u.burning})` : ' — погас'}`, 'dmg');
+    damage(g, u, R.GIFT.burn.dmg, { pierce: true, noShield: true });
+  }
 }
 // Яд: в конце хода своей команды отравленный теряет HP
 function poisonTick(g, side) {
@@ -523,6 +566,12 @@ const RARITY_ICON = ['', '◆ ', '◆◆ ', '★ ', '✦ '];
 function pickup(g, u, crate) {
   g.crates = g.crates.filter((c) => c !== crate);
   if (g.sim) { g.grabbed[u.side]++; return; } // перебор ИИ: содержимое ящика неизвестно, считаем только сам ящик
+  // подарок Эльфа: своим — лут, чужим — проклятие; двойного дропа у подарков нет
+  if (crate.gift) {
+    if (crate.gift !== u.side) return giftCurse(g, u, crate);
+    addLog(g, `🎁 ${label(u)} открывает подарок от эльфа`, 'loot');
+    return giveLoot(g, u, rollLoot(g, u.side, u), crate.x, crate.y);
+  }
   let loot, scripted = false;
   if (g.room && g.room.tutorial && !g.tutLoot) {
     g.tutLoot = true; scripted = true;
@@ -551,8 +600,8 @@ function giveLoot(g, u, it, x, y) {
     const addMax = R.itemStat('medkit', it.tier, 'maxHp');
     u.maxHp += addMax;
     u.hp = Math.min(u.maxHp, u.hp + R.itemStat('medkit', it.tier, 'heal'));
-    u.slowed = false; u.slowNext = false; u.poisoned = 0; u.poisonStacks = 0;
-    ev(g, 'heal', { unitId: u.id, amount: u.hp - before, hp: u.hp, maxHp: u.maxHp });
+    u.slowed = false; u.slowNext = false; u.poisoned = 0; u.poisonStacks = 0; u.burning = 0;
+    ev(g, 'heal', { unitId: u.id, amount: u.hp - before, hp: u.hp, maxHp: u.maxHp, burning: 0 });
     addLog(g, `✚ ${tag}${label(u)}: ${full} — +${u.hp - before} HP${addMax ? `, макс. HP +${addMax}` : ''}`, 'heal', 'all', it.tier);
   } else if (R.ITEMS[it.type].inhibitor) {
     const kind = R.ITEMS[it.type].inhibitor;
@@ -810,6 +859,26 @@ function actAbility(g, side, a) {
     addLog(g, `💣 ${label(u)} ставит мину${u.minesLeft ? ' (можно ещё одну)' : ''}`, 'mine', u.side);
     return null;
   }
+  if (ab === 'gift') {
+    u.giftCd = R.GIFT.cooldown;
+    const t = R.unitAt(g, x, y);
+    const from = { x: u.x, y: u.y }, to = { x, y };
+    if (t) {
+      // прямо в руки союзнику
+      ev(g, 'gift', { unitId: u.id, from, to, side: u.side, direct: true });
+      addLog(g, `🎁 ${label(u)} дарит подарок: ${label(t)}`, 'loot');
+      if (g.sim) g.grabbed[u.side]++;
+      else giveLoot(g, t, rollLoot(g, u.side, t), x, y);
+    } else {
+      // на пол: свои видят подарок, враг — обычный ящик, упавший с неба
+      const c = addCrate(g, x, y);
+      c.gift = u.side; c.giftOwner = u.id;
+      ev(g, 'gift', { unitId: u.id, from, to, side: u.side, id: c.id }, u.side);
+      ev(g, 'crate', { id: c.id, x, y }, R.other(u.side));
+      addLog(g, `🎁 ${label(u)} кладёт подарок`, 'loot', u.side);
+    }
+    return null;
+  }
   if (ab === 'detonate') {
     // Дрон: самоподрыв — урон всем врагам вокруг, дрон погибает
     const foes = g.units.filter((o) => o.alive && o.side !== u.side && R.cheb(o, u) <= 1);
@@ -837,8 +906,10 @@ function actAbility(g, side, a) {
       if (!t.poisonStacks) t.poisoned = 0;
     }
     const cured = wasPoisoned && !t.poisoned;
-    ev(g, 'heal', { unitId: t.id, amount: t.hp - before, hp: t.hp, cured, stacks: t.poisonStacks || 0, poisoned: t.poisoned || 0 });
-    addLog(g, `✚ ${label(u)} лечит ${label(t)}: +${t.hp - before} HP${wasPoisoned ? (cured ? ', яд снят' : `, яд ослаблен (×${t.poisonStacks})`) : ''}`, 'heal');
+    const putOut = t.burning > 0;
+    t.burning = 0;
+    ev(g, 'heal', { unitId: t.id, amount: t.hp - before, hp: t.hp, cured, stacks: t.poisonStacks || 0, poisoned: t.poisoned || 0, burning: 0 });
+    addLog(g, `✚ ${label(u)} лечит ${label(t)}: +${t.hp - before} HP${wasPoisoned ? (cured ? ', яд снят' : `, яд ослаблен (×${t.poisonStacks})`) : ''}${putOut ? ', огонь потушен' : ''}`, 'heal');
   } else if (ab === 'raise') {
     const alive = g.units.filter((o) => o.alive && o.type === 'zombie' && o.side === u.side).length; // лимит — на всю команду
     const cells = R.DIR8.map(([dx, dy]) => [u.x + dx, u.y + dy])
@@ -860,7 +931,7 @@ function actAbility(g, side, a) {
     const t = g.units.find((d) => d.side === u.side && !d.alive && d.x === x && d.y === y && R.revivable(g, d));
     t.alive = true;
     t.hp = Math.ceil(t.maxHp / 2);
-    t.poisoned = 0; t.poisonStacks = 0; t.frozen = 0; t.slowed = false; t.slowNext = false; t.boost = 0;
+    t.poisoned = 0; t.poisonStacks = 0; t.frozen = 0; t.burning = 0; t.slowed = false; t.slowNext = false; t.boost = 0;
     t.moved = true; t.acted = true; t.attacked = true; // в этот ход не действует
     t.diedRound = null;
     u.reviveUses = (u.reviveUses || 0) + 1;
@@ -1009,6 +1080,8 @@ function endTurn(g, reason) {
   if (checkWinner(g, side)) return;
   poisonTick(g, side);
   if (checkWinner(g, R.other(side))) return;
+  burnTick(g, side);
+  if (checkWinner(g, R.other(side))) return;
   zombiesDecay(g, side);
   for (const u of g.units) {
     if (u.side !== side) continue;
@@ -1020,6 +1093,7 @@ function endTurn(g, reason) {
     if (u.raiseCd > 0) u.raiseCd--;
     if (u.barrierCd > 0) u.barrierCd--;
     if (u.minesCd > 0) u.minesCd--;
+    if (u.giftCd > 0) u.giftCd--;
     u.jetted = false; u.minesLeft = 0;
   }
   g.activated = [];
@@ -1174,7 +1248,7 @@ function stateFor(room, viewer, gOverride, opts) {
       .map((u) => Object.assign({}, u, { item: itemCopy(u.item) })),
     luck: Object.assign({}, g.luck),
     luckBuff: { blue: g.luckBuff.blue && Object.assign({}, g.luckBuff.blue), red: g.luckBuff.red && Object.assign({}, g.luckBuff.red) },
-    crates: g.crates.map((c) => ({ id: c.id, x: c.x, y: c.y })), // содержимое ящика скрыто
+    crates: g.crates.map((c) => (c.gift && (seeAll || c.gift === viewer) ? { id: c.id, x: c.x, y: c.y, gift: c.gift } : { id: c.id, x: c.x, y: c.y })), // содержимое скрыто, чужой подарок — как обычный ящик
     mines: g.mines.filter((m) => seeAll || m.side === viewer || sapperSees(g, viewer, m)).map((m) => ({ id: m.id, x: m.x, y: m.y, side: m.side, dmg: m.dmg })),
     log: (simul ? real : g).log.filter((l) => l.vis === 'all' || seeAll || l.vis === viewer).slice(-100)
       .map((l) => ({ id: l.id, text: l.text, cls: l.cls, tier: l.tier })),
@@ -1182,7 +1256,7 @@ function stateFor(room, viewer, gOverride, opts) {
     rematch: Object.assign({}, room.rematch),
     rewards: room.phase === 'over' ? room.rewards : null,
     tutorial: !!room.tutorial,
-    ai: room.bot && room.bot.mode === 'ai' ? { level: room.bot.level, campaign: room.bot.campaign || null, name: room.bot.name } : null,
+    ai: room.bot && room.bot.mode === 'ai' ? { level: room.bot.level, campaign: room.bot.campaign || null, event: room.bot.event || null, name: room.bot.name } : null,
   };
 }
 function eventsFor(viewer, events) {
@@ -1223,6 +1297,7 @@ function startGame(room, solo) {
   if (room.bot && room.bot.mode === 'ai' && !room.bot.campaign && room.bot.randomSquad) room.slots.red.squad = randomSquad(room.bot.budget || 12);
   room.game = createGame(room);
   if (room.bot && room.bot.campaign) applyCampaign(room.game, room.bot.campaign);
+  if (room.bot && room.bot.event) applyEventLevel(room.game, room.bot.event);
   if (room.game.turnEndsAt) room.game.turnEndsAt += START_DELAY_MS; // первый ход начинается после отсчёта
   room.game.goAt = Date.now() + START_DELAY_MS; // клиент показывает отсчёт «3-2-1», пока не наступит это время
   room.phase = 'game';
@@ -1302,6 +1377,13 @@ function applyCampaign(g, level) {
   }
   addLog(g, `🗺 Уровень ${level}: ${L.name}`, 'sys');
 }
+function applyEventLevel(g, level) {
+  const L = R.EVENT.levels[level - 1];
+  if (!L) return;
+  const cmd = g.units.find((u) => u.side === 'red' && u.type === 'commander');
+  if (cmd) { cmd.maxHp = L.cmdHp; cmd.hp = L.cmdHp; }
+  addLog(g, `🎄 Новогодний бой ${level}: ${L.name}`, 'sys');
+}
 function startBotRoom(socket, info, cfg) {
   if (info.code) leaveRoom(socket);
   const room = createRoom(false);
@@ -1309,6 +1391,7 @@ function startBotRoom(socket, info, cfg) {
   info.code = room.code;
   socket.join('r:' + room.code);
   room.slots.blue = seatFor(info, socket, true);
+  if (cfg.mySquad) room.slots.blue.squad = cfg.mySquad(room.slots.blue.squad);
   room.slots.red = { token: 'bot-' + room.code, name: cfg.name, ready: true, connected: true, socketId: null, graceTimer: null, playerId: null, squad: cfg.squad, bot: true };
   startGame(room, false);
   return room;
@@ -1470,6 +1553,18 @@ function settleRewards(room, g) {
   room.rewards = null;
   if (room.solo || room.tutorial) return;
   if (room.bot) {
+    // новогодний бой: монеты за первое прохождение, за последний — Эльф
+    if (room.bot.event && g.winner !== room.bot.side) {
+      const ws = room.slots[R.other(room.bot.side)];
+      const p = ws && ws.playerId ? A.peek(ws.playerId) : null;
+      if (!p) { room.rewards = { note: 'Прогресс ивента сохранён на этом устройстве. Монеты и Эльф — только с аккаунтом.' }; return; }
+      const r = A.eventWin(p, room.bot.event);
+      room.rewards = r.coins ? { [R.other(room.bot.side)]: r.coins } : { note: r.repeat ? 'Бой уже пройден — награда только за первую победу' : 'Награда не начислена' };
+      if (r.unit) room.rewards.unit = r.unit;
+      if (r.coins) addLog(g, `🎄 Новогодний бой ${room.bot.event} пройден! +${r.coins} 💰${r.unit ? ' и новый юнит: Эльф!' : ''}`, 'loot');
+      emitProfile(p.id);
+      return;
+    }
     // бой с ИИ: монеты только за первое прохождение уровня кампании
     if (!room.bot.campaign || g.winner === room.bot.side) return;
     const ws = room.slots[R.other(room.bot.side)];
@@ -1719,6 +1814,7 @@ io.on('connection', (socket) => {
   socket.on('upgradeMine', econ((p) => A.upgradeMine(p)));
   socket.on('claimDaily', econ((p) => A.claimDaily(p)));
   socket.on('spinRoulette', econ((p) => A.spinRoulette(p)));
+  socket.on('eventGift', econ((p) => A.eventGift(p)));
   socket.on('buyUnit', econ((p, type) => A.buyUnit(p, String(type))));
   socket.on('setSquad', econ((p, squad) => {
     const r = A.setSquad(p, squad);
@@ -1834,6 +1930,22 @@ io.on('connection', (socket) => {
     startBotRoom(socket, info, { level: L.ai, campaign: level, name: `Ур. ${level}: ${L.name}`, squad: L.enemy.slice() });
   });
 
+  // новогодний ивент: бои против ИИ; в отряде игрока всегда есть Эльф
+  socket.on('eventBattle', (d) => {
+    const info = socketsInfo.get(socket.id);
+    if (!info) return;
+    const p = info.playerId ? A.peek(info.playerId) : null;
+    if (!R.eventActive() && !(p && A.profileView(p).admin)) return socket.emit('errorMsg', 'Ивент уже закончился');
+    if (rooms.size >= MAX_ROOMS) return socket.emit('errorMsg', 'Сервер переполнен, попробуйте позже');
+    if (roomSpam()) return socket.emit('errorMsg', 'Слишком много комнат, подождите немного');
+    const level = Math.floor(Number(d && d.level));
+    const L = R.EVENT.levels[level - 1];
+    if (!L) return socket.emit('errorMsg', 'Нет такого боя');
+    const done = p ? ((p.events && p.events[R.EVENT.id] && p.events[R.EVENT.id].done) || 0) : Math.max(0, Math.min(R.EVENT.levels.length, Math.floor(Number(d && d.guestDone) || 0)));
+    if (level > done + 1) return socket.emit('errorMsg', 'Сначала пройдите предыдущие бои');
+    startBotRoom(socket, info, { level: L.ai, event: level, name: `🎄 ${L.name}`, squad: L.enemy.slice(), mySquad: R.eventSquad });
+  });
+
   socket.on('tutorial', () => {
     const info = socketsInfo.get(socket.id);
     if (!info) return;
@@ -1860,7 +1972,7 @@ io.on('connection', (socket) => {
     const picked = {};
     if (d && typeof d === 'object' && (d.blue || d.red)) {
       const p = info.playerId ? A.peek(info.playerId) : null;
-      const allowed = R.SHOP_UNITS.concat(p ? R.SPECIAL_UNITS.filter((t) => p.unlocked.includes(t)) : []);
+      const allowed = R.SHOP_UNITS.concat(p ? R.SPECIAL_UNITS.concat(R.EVENT_UNITS).filter((t) => p.unlocked.includes(t)) : []);
       for (const s of SIDES) {
         const sq = Array.isArray(d[s]) ? d[s].slice(0, R.SQUAD_MAX + 1).map(String) : null;
         const err = sq ? R.squadError(sq, allowed) : 'Нет отряда';

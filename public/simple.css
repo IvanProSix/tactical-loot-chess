@@ -248,3 +248,8 @@ small { font-size: .92em; }
 .rs-hint { font-size: 18px; }
 .board li { font-size: 21px; }
 #moreRow { display: grid; grid-template-columns: 1fr 1fr; } /* четыре кнопки — сеткой 2×2 */
+.event-btn { padding-top: 12px; padding-bottom: 14px; }
+.event-btn .ev-main { font-size: 26px; }
+.event-btn .ev-sub { font-size: 18px; }
+.ev-unit { font-size: 26px; }
+.lv-name { font-size: 20px; }

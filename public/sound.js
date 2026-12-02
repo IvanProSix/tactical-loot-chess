@@ -91,7 +91,37 @@ const Sound = (() => {
       leadFrom: 0,
       style: 'dark',
     },
+    // ===== Новогодние темы (оригинальные): колокольчики, бубенцы, «умпа» баса =====
+    // Меню: «Снежный привал» — до мажор, 104 удара, мелодия на колокольчиках с первого круга
+    menu_ny: {
+      bpm: 104, vol: 0.5,
+      chords: ['C4 E4 G4', 'A3 C4 E4', 'F3 A3 C4', 'G3 B3 D4', 'C4 E4 G4', 'E3 G3 B3', 'F3 A3 C4', 'G3 B3 D4'].map(chord),
+      bass: ['C3', 'A2', 'F2', 'G2', 'C3', 'E2', 'F2', 'G2'].map(midi),
+      lead: [
+        'E5 - G5 - C6 - - - B5 - A5 - G5 - - -', 'A5 - - - G5 - E5 - C5 - - - . . . .',
+        'F5 - A5 - C6 - - - A5 - G5 - F5 - - -', 'G5 - - - D5 - G5 - B5 - - - . . . .',
+        'E5 - G5 - C6 - - - D6 - C6 - B5 - - -', 'B5 - - - G5 - E5 - G5 - - - . . . .',
+        'A5 - - - C6 - A5 - G5 - - - F5 - E5 -', 'D5 - E5 - F5 - D5 - G5 - - - . . . .',
+      ].map(parseBar),
+      leadFrom: 0,
+      style: 'festive',
+    },
+    // Бой: «Снежная буря» — ля минор, 126 ударов, марш с бубенцами; мелодия вступает со второго круга
+    battle_ny: {
+      bpm: 126, vol: 0.46,
+      chords: ['A3 C4 E4', 'F3 A3 C4', 'G3 B3 D4', 'E3 G#3 B3', 'A3 C4 E4', 'D3 F3 A3', 'E3 G#3 B3', 'E3 G#3 B3'].map(chord),
+      bass: ['A2', 'F2', 'G2', 'E2', 'A2', 'D2', 'E2', 'E2'].map(midi),
+      lead: [
+        'A5 - - - E5 - A5 - C6 - - - B5 - A5 -', 'F5 - - - A5 - C6 - B5 - A5 - - - . .',
+        'G5 - - - B5 - D6 - C6 - B5 - G5 - - -', 'E5 - - - G#5 - B5 - E6 - - - . . . .',
+        'A5 - C6 - E6 - - - D6 - C6 - B5 - A5 -', 'F5 - - - A5 - D6 - C6 - - - A5 - - -',
+        'G#5 - - - B5 - D6 - - - B5 - G#5 - E5 -', 'E5 - - - - - - - . . . . . . . .',
+      ].map(parseBar),
+      leadFrom: 1,
+      style: 'festiveBattle',
+    },
   };
+  let festive = false; // новогоднее оформление: меню и бой играют новогодние темы
 
   let musOn = true;
   try { musOn = localStorage.getItem('tlc_music') !== '0'; } catch (e) { /* ignore */ }
@@ -152,10 +182,42 @@ const Sound = (() => {
     }
   }
 
+  // колокольчик: основной тон и негармонические призвуки, быстрая атака и долгий спад
+  function bell(f, t, vol, dur) {
+    for (const [mul, k] of [[1, 1], [2.76, 0.32], [5.4, 0.1]]) {
+      const osc = ac.createOscillator(), g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f * mul, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol * k, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur / mul + 0.05);
+      osc.connect(g); g.connect(cur.gain);
+      osc.start(t); osc.stop(t + dur + 0.1);
+    }
+  }
+  // бубенцы: короткий шорох высоких частот и металлический призвук
+  function sleigh(t, vol) {
+    const src = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = noiseBuf;
+    fl.type = 'bandpass'; fl.frequency.value = 7500; fl.Q.value = 1.4;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.connect(fl); fl.connect(g); g.connect(cur.gain);
+    src.start(t, Math.random() * 0.5); src.stop(t + 0.11);
+    for (const f of [5200, 6350]) {
+      const o = ac.createOscillator(), og = ac.createGain();
+      o.type = 'square'; o.frequency.setValueAtTime(f * (0.98 + Math.random() * 0.04), t);
+      og.gain.setValueAtTime(vol * 0.12, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      o.connect(og); og.connect(cur.gain); o.start(t); o.stop(t + 0.06);
+    }
+  }
+
   // один шаг (шестнадцатая) трека
   function playStep(tr, bar, step, t, loop) {
     const sp = 60 / tr.bpm / 4, b = bar % tr.chords.length;
     const ch = tr.chords[b], root = tr.bass[b];
+    if (tr.style === 'festive' || tr.style === 'festiveBattle') return playFestive(tr, b, step, t, loop, sp, ch, root);
     if (tr.style === 'calm') {
       if (step === 0) {
         for (const n of ch) { voice('triangle', hz(n), t, sp * 16 + 0.6, 0.03, { attack: 0.9, release: 1.2, lp: 1100 }); voice('sawtooth', hz(n) * 1.003, t, sp * 16 + 0.6, 0.008, { attack: 1.1, release: 1.2, lp: 800 }); }
@@ -197,6 +259,42 @@ const Sound = (() => {
     }
   }
 
+  function playFestive(tr, b, step, t, loop, sp, ch, root) {
+    const battle = tr.style === 'festiveBattle';
+    // мягкий пэд на весь такт
+    if (step === 0) for (const n of ch) {
+      voice('triangle', hz(n), t, sp * 16 + 0.3, battle ? 0.016 : 0.022, { attack: 0.35, release: 0.5, lp: 1400 });
+      if (battle) voice('sawtooth', hz(n), t, sp * 16 + 0.3, 0.007, { attack: 0.5, release: 0.4, lp: 700 });
+    }
+    if (!battle) {
+      // «умпа»: бас на 1 и 3, аккорд-пиццикато на 2 и 4
+      if (step === 0 || step === 8) voice('triangle', hz(step === 0 ? root : root + 7), t, sp * 3.5, 0.12, { release: 0.15 });
+      if (step === 4 || step === 12) for (const n of ch) voice('square', hz(n + 12), t, sp * 1.2, 0.009, { lp: 2600, release: 0.06 });
+      if (step % 4 === 2) sleigh(t, 0.05);
+      if (step === 4 || step === 12) sleigh(t, 0.08);
+      if (step === 0) hit(t, 'kick', 0.16);
+    } else {
+      // марш: ровный пульс баса восьмыми с октавой, бочка и малый
+      if (step % 2 === 0) {
+        const n = root + (step % 4 === 2 ? 12 : 0), acc = step === 0 || step === 8 ? 1 : 0.65;
+        voice('triangle', hz(n), t, sp * 1.6, 0.1 * acc, { release: 0.06 });
+        voice('square', hz(n), t, sp * 1.6, 0.03 * acc, { lp: 420, release: 0.06 });
+      }
+      if (step === 0 || step === 8 || (intensity && step === 10)) hit(t, 'kick', 0.28);
+      if (step === 4 || step === 12) hit(t, 'snare', 0.08);
+      if (step % 2 === 0 || intensity) sleigh(t, step % 4 === 0 ? 0.07 : 0.045);
+      if (b % 4 === 3 && (step === 12 || step === 14)) hit(t, step === 12 ? 'tom' : 'tomlo', 0.15);
+    }
+    // мелодия: колокольчик октавой ниже и тихая «челеста» на написанной высоте
+    if (loop >= tr.leadFrom) for (const nt of tr.lead[b]) {
+      if (nt.step !== step) continue;
+      const dur = nt.len * sp;
+      bell(hz(nt.n - 12), t, battle ? 0.05 : 0.06, Math.max(0.6, dur * 2.2));
+      voice('sine', hz(nt.n), t, dur * 0.9, battle ? 0.022 : 0.02, { attack: 0.005, sustain: 0.35, release: 0.2 });
+      if (battle) voice('square', hz(nt.n - 12), t, dur * 0.9, 0.01, { lp: 1600, attack: 0.02, release: 0.15 });
+    }
+  }
+
   function musTick() {
     if (!ac || ac.state !== 'running' || !cur) return;
     const tr = TRACKS[cur.name], sp = 60 / tr.bpm / 4, total = tr.chords.length * 16;
@@ -221,7 +319,8 @@ const Sound = (() => {
   // включить нужный трек (с плавной сменой) или тишину
   function applyMusic() {
     if (!ac) return; // запустится после первого клика (политика автозапуска звука)
-    const name = musOn && !muted && musVol > 0 ? wantTrack : null;
+    let name = musOn && !muted && musVol > 0 ? wantTrack : null;
+    if (name && festive && TRACKS[name + '_ny']) name += '_ny';
     if (cur && cur.name === name) return;
     if (cur) { fadeOut(cur); cur = null; }
     if (!name) return;
@@ -291,6 +390,20 @@ const Sound = (() => {
     // фоновая музыка: 'menu' | 'battle' | null
     music(name) { wantTrack = name; if (name !== 'battle') intensity = 0; applyMusic(); },
     setIntensity(v) { intensity = v ? 1 : 0; },
+    setFestive(v) { festive = !!v; applyMusic(); },
+    // новогодние звуки: подарок, удар током, огонь
+    jingle() {
+      [1568, 1976, 2349, 3136].forEach((f, i) => tone({ type: 'sine', f, dur: 0.3, vol: 0.06, delay: i * 0.06 }));
+      for (let i = 0; i < 5; i++) noise({ f: 7500, dur: 0.05, vol: 0.07, filter: 'bandpass', q: 1.5, delay: i * 0.05 });
+    },
+    zap() {
+      for (let i = 0; i < 5; i++) tone({ type: 'sawtooth', f: 900 + Math.random() * 1400, f2: 120, dur: 0.07, vol: 0.07, delay: i * 0.05 });
+      noise({ f: 3000, f2: 9000, dur: 0.25, vol: 0.09, filter: 'bandpass', q: 3 });
+    },
+    fire() {
+      noise({ f: 900, f2: 300, dur: 0.45, vol: 0.12, filter: 'lowpass' });
+      for (let i = 0; i < 6; i++) noise({ f: 2500, dur: 0.02, vol: 0.08, filter: 'highpass', delay: 0.04 + i * 0.06 + Math.random() * 0.03 });
+    },
     ambientStart() { api.music('menu'); },
     ambientStop() { api.music(null); },
     toggleMusic() {

@@ -73,6 +73,8 @@
   const crateDrops = new Map();
   const projectiles = [];
   const booms = [];
+  const bolts = []; // молнии удара током: цепочка точек
+  const flakes = []; // снег над полем в новогоднем оформлении
   const particles = [];
   const floats = [];
   let shake = 0;
@@ -82,6 +84,9 @@
   let uiMode = 'simple';
   try { if (localStorage.getItem(UI_KEY) === 'classic') uiMode = 'classic'; } catch (e) { /* ignore */ }
   function classicUI() { return uiMode === 'classic'; }
+  // новогоднее оформление: пока идёт ивент, по умолчанию включено (выключается в настройках)
+  const FEST_KEY = 'tlc_festive';
+  const festiveOn = () => { if (!R.eventActive()) return false; try { return localStorage.getItem(FEST_KEY) !== '0'; } catch (e) { return true; } };
 
   // ------------------------------------------------------------ Canvas / HiDPI
   const canvas = $('board');
@@ -278,6 +283,7 @@
     profileAt = Date.now();
     if (p) { myName = p.name; }
     renderAccount();
+    if ($('btnEvent')) applyFestive();
     // рулетка новичка: показываем сама один раз за загрузку (сервер даёт её только новым аккаунтам и только 1 раз)
     if (p && p.roulette && !rouletteAuto) {
       rouletteAuto = true;
@@ -385,6 +391,7 @@
     if (kind === 'roulette') renderRoulette();
     if (kind === 'settings') renderSettings();
     if (kind === 'records') renderRecords();
+    if (kind === 'event') renderEvent();
   }
   function closeModal() {
     if (rouletteSpinning) return; // юнит уже выдан — дождёмся остановки ленты
@@ -504,6 +511,10 @@
         <button class="btn${classicUI() ? '' : ' active'}" data-ui="simple">Простой</button>
         <button class="btn${classicUI() ? ' active' : ''}" data-ui="classic">Продвинутый</button></div>
       <div class="set-hint">Простой — крупный текст и только главное. Продвинутый — прежний вид, всё на экране сразу.</div>
+      ${R.eventActive() ? `<div class="set-ui"><span class="set-name">Новый год</span>
+        <button class="btn${festiveOn() ? ' active' : ''}" data-fest="1">Включён</button>
+        <button class="btn${festiveOn() ? '' : ' active'}" data-fest="0">Выключен</button></div>
+      <div class="set-hint">Снег, гирлянды и новогодняя музыка. Ивент и Эльф доступны в любом случае.</div>` : ''}
       <div class="btn-row"><button id="setDone" class="btn primary">Готово</button></div>`;
     for (const r of $('modalBody').querySelectorAll('[data-vol]')) {
       r.oninput = () => {
@@ -513,6 +524,10 @@
       };
       if (r.dataset.vol === 'sfx') r.onchange = () => Sound.select(); // пример громкости эффектов
     }
+    for (const b of $('modalBody').querySelectorAll('[data-fest]')) b.onclick = () => {
+      try { localStorage.setItem(FEST_KEY, b.dataset.fest); } catch (e) { /* ignore */ }
+      Sound.click(); applyFestive(); renderSettings();
+    };
     for (const b of $('modalBody').querySelectorAll('[data-ui]')) b.onclick = () => { Sound.unlock(); Sound.click(); setUI(b.dataset.ui); renderSettings(); };
     $('setDone').onclick = closeModal;
   }
@@ -628,7 +643,7 @@
         <button class="btn small" data-op="resetTimers">Заполнить рудник + сбросить награду</button>
       </div>
       <h3>Особые юниты</h3>
-      ${R.SPECIAL_UNITS.map((u) => `<div class="btn-row admin-row"><button class="btn small primary" data-grant="${u}">${SPECIAL_ICON[u] || '★'} Выдать: ${R.UNIT_TYPES[u].name}</button><button class="btn small danger" data-revoke="${u}">Забрать</button></div>`).join('')}
+      ${R.SPECIAL_UNITS.concat(R.EVENT_UNITS).map((u) => `<div class="btn-row admin-row"><button class="btn small primary" data-grant="${u}">${SPECIAL_ICON[u] || '★'} Выдать: ${R.UNIT_TYPES[u].name}</button><button class="btn small danger" data-revoke="${u}">Забрать</button></div>`).join('')}
       <h3>Доступ</h3>
       ${profile.adminFull ? '<div class="btn-row admin-row"><button class="btn small danger" id="admReset">Сбросить пароль игроку</button></div>' : '<div class="econ-dim">Вы модератор: сброс паролей доступен только админу.</div>'}
       <div id="admTemp" class="admin-temp hidden"></div>
@@ -719,7 +734,7 @@
   function renderSquad() {
     if (!profile) return closeModal();
     if (!draftSquad) draftSquad = profile.squad.slice();
-    const avail = R.BASIC_UNITS.concat(R.SHOP_UNITS.filter((t) => profile.unlocked.includes(t)), R.SPECIAL_UNITS.filter((t) => profile.unlocked.includes(t))).sort(byRarity);
+    const avail = R.BASIC_UNITS.concat(R.SHOP_UNITS.filter((t) => profile.unlocked.includes(t)), R.EVENT_UNITS.filter((t) => profile.unlocked.includes(t)), R.SPECIAL_UNITS.filter((t) => profile.unlocked.includes(t))).sort(byRarity);
     const cost = R.squadCost(draftSquad);
     const err = R.squadError(draftSquad, profile.unlocked);
     const pct = Math.min(100, (cost / R.SQUAD_BUDGET) * 100);
@@ -920,14 +935,14 @@
     const box = $('menuBox'), acts = $('menuActions'), friend = $('friendPanel'), rooms = $('openRooms');
     if (classic) {
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('tutorInvite'), $('accountBar'), $('econBar'), $('nameField'), acts, $('menuCols'), friend, $('btnPlay'));
-      acts.append($('btnRouletteBig'), $('btnCreate'), $('mainRow'), $('joinRow'), $('btnSolo'), $('moreRow'));
+      acts.append($('btnRouletteBig'), $('btnEvent'), $('btnCreate'), $('mainRow'), $('joinRow'), $('btnSolo'), $('moreRow'));
       $('mainRow').append($('btnVsAI'), $('btnCampaign'));
       $('moreRow').append($('btnTutorial'), $('btnCodex'), $('btnRecords'));
       rooms.append($('onlineInfo'));
       $('menuCols').prepend(rooms);
     } else {
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('accountBar'), $('econBar'), acts, $('onlineInfo'), $('tutorInvite'), $('menuCols'));
-      acts.append($('btnRouletteBig'), $('btnPlay'), $('mainRow'), friend, $('moreRow'));
+      acts.append($('btnRouletteBig'), $('btnPlay'), $('btnEvent'), $('mainRow'), friend, $('moreRow'));
       $('mainRow').append($('btnFriend'), $('btnCampaign'));
       $('moreRow').append($('btnTutorial'), $('btnVsAI'), $('btnCodex'), $('btnRecords'));
       friend.append($('nameField'), $('btnCreate'), $('joinRow'), $('btnSolo'), rooms);
@@ -995,6 +1010,69 @@
   }
   $('btnFriend').onclick = () => showFriendPanel($('friendPanel').classList.contains('hidden'));
 
+  // ---- Новогодний ивент
+  const EV_KEY = 'tlc_event_' + R.EVENT.id; // прогресс гостя на этом устройстве
+  const eventDone = () => (profile ? (profile.event && profile.event.done) || 0 : Math.max(0, Math.min(R.EVENT.levels.length, Number(store.get(localStorage, EV_KEY)) || 0)));
+  function startEventBattle(level) {
+    Sound.unlock();
+    closeModal();
+    socket.emit('eventBattle', { level, guestDone: eventDone() });
+  }
+  function applyFestive() {
+    const on = festiveOn();
+    document.body.classList.toggle('festive', on);
+    Sound.setFestive(on);
+    if (MenuBG.setFestive) MenuBG.setFestive(on);
+    $('btnEvent').classList.toggle('hidden', !R.eventActive());
+    $('eventSub').textContent = profile && profile.unlocked.includes(R.EVENT.unit) ? `бои и подарки · ${R.EVENT.until}` : `новый юнит: Эльф · ${R.EVENT.until}`;
+  }
+  function renderEvent() {
+    const E = R.EVENT, done = eventDone(), T = R.UNIT_TYPES[E.unit];
+    const owned = !!(profile && profile.unlocked.includes(E.unit));
+    const own = owned ? '✔ Эльф уже твой — он есть в «Отряде».'
+      : profile ? `Пройди все ${E.levels.length} новогодних боя — и Эльф твой навсегда.` : `Пройди ${E.levels.length} новогодних боя с аккаунтом — и Эльф твой навсегда.`;
+    const gift = !profile ? '<div class="ev-gift econ-dim">🎁 Подарок под ёлкой каждый день — для игроков с аккаунтом.</div>'
+      : profile.event && profile.event.giftToday ? '<div class="ev-gift econ-dim">🎁 Сегодняшний подарок уже открыт. Завтра под ёлкой будет новый!</div>'
+        : '<div class="ev-gift"><button id="btnEventGift" class="btn event-gift">🎁 Открыть подарок под ёлкой</button></div>';
+    const cards = E.levels.map((L, i) => {
+      const n = i + 1, open = n <= done + 1;
+      const st = n <= done ? '<span class="lv-st ok">✔ пройден</span>' : open ? '<span class="lv-st go">▶ в бой</span>' : '<span class="lv-st lock">🔒</span>';
+      return `<button class="lv-card ev-card${open ? '' : ' lock'}" ${open ? `data-ev="${n}"` : 'disabled'}>
+        <div class="lv-num">${n}</div>
+        <div class="lv-body"><div class="lv-name">${esc(L.name)} <span class="cost-tag">${R.AI_LEVELS[L.ai]}</span></div>
+          <div class="lv-desc">${esc(L.desc)}</div>
+          <div class="lv-enemy">${['commander'].concat(L.enemy).map((t) => `<span data-sprite="${t}" data-side="red" data-size="26"></span>`).join('')}</div>
+          <div class="lv-rew">Награда за первую победу: ${L.reward} 💰${L.unit ? ' + Эльф' : ''}${profile ? '' : ' (с аккаунтом)'} · Командир врага: ${L.cmdHp} HP</div></div>
+        ${st}</button>`;
+    }).join('');
+    $('modalBody').innerHTML = `<h2 class="modal-title">Новогодний ивент <span class="econ-dim">${E.until}</span></h2>
+      <div class="ev-hero">
+        <span data-sprite="${E.unit}" data-side="blue" data-size="80"></span>
+        <div class="ev-hero-body">
+          <div class="ev-unit">${T.name} ${rarityBadge(E.unit)} ${roleBadge(E.unit)}</div>
+          <div class="shop-stats">❤${T.hp} · ход ${T.move} · урон ${T.dmg} · дальн. ${T.range} · ${T.cost} оч.</div>
+          <div class="u-desc">${esc(T.desc)}</div>
+          <div class="ev-own${owned ? ' ok' : ''}">${own}</div>
+        </div>
+      </div>
+      ${gift}
+      <h3>Новогодние бои</h3>
+      <div class="econ-dim" style="margin-bottom:8px">В этих боях Эльф всегда в твоём отряде — можно попробовать его ещё до того, как он станет твоим.${profile ? '' : ' Гость: прогресс хранится на этом устройстве.'}</div>
+      <div class="lv-list">${cards}</div>`;
+    mountSprites($('modalBody'));
+    for (const b of $('modalBody').querySelectorAll('[data-ev]')) b.onclick = () => startEventBattle(Number(b.dataset.ev));
+    const gb = $('btnEventGift');
+    if (gb) gb.onclick = () => socket.emit('eventGift', null, (r) => {
+      if (!r || r.error) { toast((r && r.error) || 'Нет связи', 'err'); Sound.error(); return; }
+      Sound.jingle(); Sound.pickup(2);
+      toast(`🎁 Под ёлкой: +${r.coins} 💰`);
+      setProfile(r.profile);
+      bumpCoins();
+      if (modalKind === 'event') renderEvent();
+    });
+  }
+  $('btnEvent').onclick = () => { Sound.unlock(); openModal('event'); };
+
   // ---- таблица рекордов (по приколу): несколько списков по 10 мест
   const BOARD_TABS = [
     ['wins', 'Победы', 'Победы над живыми игроками с аккаунтом (засчитанные матчи)', (r) => `${r.value} <small>/ ${r.losses} пораж.</small>`],
@@ -1047,7 +1125,7 @@
   // ---- Бой на одном устройстве: игрок собирает отряды обеим командам
   const HS_KEY = 'tlc_hotseat';
   let hs = null;
-  function hsAllowed() { return R.SHOP_UNITS.concat(profile ? R.SPECIAL_UNITS.filter((t) => profile.unlocked.includes(t)) : []); }
+  function hsAllowed() { return R.SHOP_UNITS.concat(profile ? R.SPECIAL_UNITS.concat(R.EVENT_UNITS).filter((t) => profile.unlocked.includes(t)) : []); }
   function hsRandom() {
     const pool = R.BASIC_UNITS.concat(hsAllowed());
     for (let tries = 0; tries < 200; tries++) {
@@ -1162,7 +1240,7 @@
   // Особые (секретные) юниты в справочнике видны только тем, у кого они есть (и админу)
   const ownsSpecial = (t) => !!profile && (profile.admin || profile.unlocked.includes(t));
   function codexUnits() {
-    const order = ['commander'].concat(R.BASIC_UNITS.concat(R.SHOP_UNITS).sort(byRarity), R.SPECIAL_UNITS, ['zombie', 'turret', 'barrier']);
+    const order = ['commander'].concat(R.BASIC_UNITS.concat(R.SHOP_UNITS).sort(byRarity), R.EVENT_UNITS, R.SPECIAL_UNITS, ['zombie', 'turret', 'barrier']);
     const legend = `<div class="econ-dim" style="margin-bottom:8px">Редкость юнита: ${R.RARITIES.map((r) => `<b style="color:${r.color}">${r.m}</b>`).join(' · ')}. Чем реже — тем дороже в магазине; Мифические выдаёт только админ.</div>`;
     return legend + order.map((t) => {
       const T = R.UNIT_TYPES[t];
@@ -1193,6 +1271,7 @@
       <li><b>Голубые клетки</b> — куда пойти, <b>красные рамки</b> — кого можно атаковать, <b>оранжевые</b> — таран Слоника. Наведи курсор на врага — увидишь урон.</li>
       <li><b>Стены и Преграды</b> закрывают движение и линию огня. Гранаты летят навесом.</li>
       <li><b>Ящики</b> с лутом падают каждые 2 раунда (позже — чаще). Наступи на ящик — получишь предмет.</li>
+      <li><b>Подарки Эльфа</b>: свой подарок — ящик с лутом (или сразу в руки союзнику). Враг видит его как обычный ящик, а внутри одно из проклятий: <b>горение</b> (−1 HP в конце своего хода, 3 хода, Медик тушит), <b>яд</b>, <b>заморозка</b> на 2 хода или <b>удар током</b> (2 урона открывшему и по 1 — до трёх его соседей по цепочке).</li>
       <li><b>Одновременные ходы</b> (настройка комнаты): оба игрока планируют ход в одно время. Потом действия выполняются по очереди — 1-е действие одного, 1-е другого и так далее; кто начинает, меняется каждый раунд. Если клетку уже заняли или цель ушла, действие срывается.</li>
       <li><b>Таймер</b> хода в бою с другом — 60 секунд (в комнате можно выбрать от 30 секунд до «без лимита»). Не успел — ход переходит сопернику. С ботами и в кампании время не ограничено.</li>
       <li><b>Управление</b>: ЛКМ — выбрать/ходить/атаковать, ПКМ или Esc — отмена, Enter — конец хода, Tab — следующий юнит, M — звук. На телефоне — касание и кнопка «Отмена».</li>
@@ -1231,7 +1310,11 @@
   $('btnCampaign').onclick = () => openModal('campaign');
   $('btnCodex').onclick = () => openModal('codex');
   $('btnCodexGame').onclick = () => openModal('codex');
-  $('btnNextLevel').onclick = () => { const lv = state && state.ai && state.ai.campaign; if (lv) startCampaign(lv + 1); };
+  $('btnNextLevel').onclick = () => {
+    const ev = state && state.ai && state.ai.event;
+    if (ev) return startEventBattle(ev + 1);
+    const lv = state && state.ai && state.ai.campaign; if (lv) startCampaign(lv + 1);
+  };
 
   // ------------------------------------------------------------ очередь событий → анимации
   function enqueue(msg) {
@@ -1498,6 +1581,7 @@
         u.hp = e.hp;
         if (e.maxHp) u.maxHp = e.maxHp;
         if (e.stacks != null) { u.poisonStacks = e.stacks; u.poisoned = e.poisoned; }
+        if (e.burning === 0) u.burning = 0;
         if (e.grow) addFloat(`+${e.grow} МАКС. HP`, u.x, u.y, '#c084fc');
         else if (e.cured) addFloat('ЯД СНЯТ', u.x, u.y, '#84cc16');
         else if (e.stacks) addFloat(`ЯД ×${e.stacks}`, u.x, u.y, '#84cc16');
@@ -1706,6 +1790,51 @@
         if (u) u.item = e.item || null;
         return;
       }
+      case 'gift': {
+        // эльф бросает подарок: дугой в руки союзнику или на клетку
+        if (u) markUsed(u, 'ability');
+        const dur = addProjectile(e.from, e.to, 'gift', e.side);
+        Sound.jingle();
+        await wait(dur);
+        if (!e.direct && e.id) view.crates.push({ id: e.id, x: e.to.x, y: e.to.y, gift: e.side });
+        burst(cellCenter(e.to.x, e.to.y), 16, ['#fff', '#facc15', TEAM_COL[e.side] || '#fff'], 1.4, -1);
+        return;
+      }
+      case 'giftopen': {
+        view.crates = view.crates.filter((c) => !(c.x === e.x && c.y === e.y));
+        addFloat('СЮРПРИЗ!', e.x, e.y, '#f472b6', true);
+        burst(cellCenter(e.x, e.y), 28, ['#ef4444', '#22c55e', '#facc15', '#fff'], 2.2, -1);
+        shake = Math.max(shake, 2);
+        Sound.jingle();
+        await wait(350);
+        return;
+      }
+      case 'burn': {
+        if (!u) return;
+        u.burning = e.turns;
+        addFloat('ГОРИТ!', u.x, u.y, '#fb923c');
+        burst(cellCenter(u.x, u.y), 18, ['#fde047', '#fb923c', '#ef4444'], 1.6, -1);
+        Sound.fire();
+        await wait(300);
+        return;
+      }
+      case 'burntick': {
+        if (!u) return;
+        u.burning = e.left;
+        burst(cellCenter(u.x, u.y), 10, ['#fde047', '#fb923c', '#ef4444'], 1.1, -1);
+        Sound.fire();
+        return;
+      }
+      case 'shock': {
+        const pts = (e.chain || []).map((c) => cellCenter(c.x, c.y));
+        bolts.push({ pts, t0: nowMs(), dur: 420 });
+        for (const p of pts) burst(p, 10, ['#fef08a', '#60a5fa', '#fff'], 1.6);
+        if (u) addFloat('ТОК!', u.x, u.y, '#fde047');
+        shake = Math.max(shake, 3);
+        Sound.zap();
+        await wait(380);
+        return;
+      }
       case 'crate': {
         view.crates.push({ id: e.id, x: e.x, y: e.y });
         crateDrops.set(e.id, nowMs());
@@ -1763,7 +1892,7 @@
       sniper: 110, shotgun: 130, grenade: 380, punch: 150,
       bolt: 90 + d * 40, burst: 220 + d * 40, dart: 120 + d * 45, syringe: 140 + d * 45,
       ice: 130 + d * 45, frost: 280 + d * 40, poison: 130 + d * 45, skull: 220 + d * 50, claw: 170,
-      knife: 160 + d * 50, sword: 170, bone: 200 + d * 55, shield: 180 + d * 55, wave: 260 + d * 60,
+      knife: 160 + d * 50, sword: 170, bone: 200 + d * 55, shield: 180 + d * 55, wave: 260 + d * 60, snow: 170 + d * 45, gift: 460,
     };
     const dur = Math.round(DUR[kind] != null ? DUR[kind] : 80 + d * 45);
     projectiles.push({ from, to, kind, side, t0: nowMs(), dur });
@@ -2051,8 +2180,8 @@
     // боевая тема — только после отсчёта «3-2-1» (и снова после реванша)
     if (state.phase !== 'over' && screenNow === 'game') Sound.music(countdownActive ? null : 'battle');
     const foe = view.you === 'blue' || view.you === 'red' ? view.players && view.players[R.other(view.you)] : null;
-    if (classicUI()) $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `ИИ: ${R.AI_LEVELS[state.ai.level] || ''}`}` : view.you === 'both' ? ' · тест на 1 ПК' : view.you ? ` · вы за ${SIDE_RU[view.you]}` : ' · наблюдатель');
-    else $('roundLabel').textContent = `Раунд ${view.round}` + (state.simul ? ' · одновременно' + (state.simul.opp && !state.simul.you ? ', соперник готов' : '') : '') + (state.ai ? ` · ${state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `бот: ${(R.AI_LEVELS[state.ai.level] || '').toLowerCase()}`}` : view.you === 'both' ? ' · вдвоём' : view.you ? ` · соперник: ${foe ? foe.name : '—'}` : ' · вы наблюдатель');
+    if (classicUI()) $('roundLabel').textContent = `Раунд ${view.round}` + (state.ai ? ` · ${state.ai.event ? `новогодний бой ${state.ai.event}` : state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `ИИ: ${R.AI_LEVELS[state.ai.level] || ''}`}` : view.you === 'both' ? ' · тест на 1 ПК' : view.you ? ` · вы за ${SIDE_RU[view.you]}` : ' · наблюдатель');
+    else $('roundLabel').textContent = `Раунд ${view.round}` + (state.simul ? ' · одновременно' + (state.simul.opp && !state.simul.you ? ', соперник готов' : '') : '') + (state.ai ? ` · ${state.ai.event ? `новогодний бой ${state.ai.event}` : state.ai.campaign ? `кампания, ур. ${state.ai.campaign}` : `бот: ${(R.AI_LEVELS[state.ai.level] || '').toLowerCase()}`}` : view.you === 'both' ? ' · вдвоём' : view.you ? ` · соперник: ${foe ? foe.name : '—'}` : ' · вы наблюдатель');
     renderLootInfo();
 
     const box = $('actionsBox');
@@ -2172,9 +2301,11 @@
     if (u.frozen > 0) deb += `<div class="debuff" style="color:#a5f3fc">❄ Заморожен: не может двигаться ещё ${u.frozen} ${u.frozen === 1 ? 'ход' : 'хода'}</div>`;
     if (u.doubleCd > 0) deb += `<div class="debuff" style="color:#c084fc">⚔ Двойной удар перезаряжается: ${u.doubleCd} ${u.doubleCd === 1 ? 'ход' : 'хода'}</div>`;
     if (R.UNIT_TYPES[u.type].growOnKill && u.maxHp > R.UNIT_TYPES[u.type].hp) deb += `<div class="debuff" style="color:#c084fc">🩸 Поглощено: +${u.maxHp - R.UNIT_TYPES[u.type].hp} к макс. HP</div>`;
+    if (u.burning > 0) deb += `<div class="debuff" style="color:#fb923c">🔥 Горит: −1 HP в конце своего хода, ещё ${u.burning} ${u.burning === 1 ? 'ход' : 'хода'}. Медик потушит</div>`;
+    if (u.giftCd > 0) deb += `<div class="debuff" style="color:#4ade80">🎁 Новый подарок будет через ${u.giftCd} ${u.giftCd === 1 ? 'ход' : 'хода'}</div>`;
     if (u.freezeCd > 0) deb += `<div class="debuff" style="color:#67e8f9">❄ Ледяной залп перезаряжается: ${u.freezeCd} ${u.freezeCd === 1 ? 'ход' : 'хода'}</div>`;
     let btns = '';
-    const AB = { double: ['Двойной удар', 'Выберите врага вплотную — два удара подряд'], detonate: ['Самоподрыв', 'Нажмите на Дрона — он взорвётся, нанеся 3 урона врагам вокруг'], barrier: ['Поставить преграду', 'Выберите клетку рядом — там встанет преграда'], mines: [u.minesLeft > 0 ? 'Вторая мина' : 'Поставить 2 мины', 'Выберите клетку рядом для мины'], raise: ['Поднять мертвецов', 'Нажмите на Некроманта — рядом встанут зомби'], revive: ['Воскресить', 'Выберите надгробие союзника рядом (вплотную)'], freeze: ['Ледяной залп', 'Выберите врага в радиусе 4 — он не сможет ходить 3 хода'], trumpet: ['Трубный рёв', 'Нажмите на слоника — враги вокруг получат урон и отлетят'], heal: ['Лечить', 'Выберите раненого союзника рядом'], boost: ['Ускорить союзника', 'Выберите союзника в радиусе 2'], turret: ['Поставить турель', 'Выберите клетку рядом'] };
+    const AB = { double: ['Двойной удар', 'Выберите врага вплотную — два удара подряд'], detonate: ['Самоподрыв', 'Нажмите на Дрона — он взорвётся, нанеся 3 урона врагам вокруг'], barrier: ['Поставить преграду', 'Выберите клетку рядом — там встанет преграда'], mines: [u.minesLeft > 0 ? 'Вторая мина' : 'Поставить 2 мины', 'Выберите клетку рядом для мины'], raise: ['Поднять мертвецов', 'Нажмите на Некроманта — рядом встанут зомби'], revive: ['Воскресить', 'Выберите надгробие союзника рядом (вплотную)'], freeze: ['Ледяной залп', 'Выберите врага в радиусе 4 — он не сможет ходить 3 хода'], trumpet: ['Трубный рёв', 'Нажмите на слоника — враги вокруг получат урон и отлетят'], heal: ['Лечить', 'Выберите раненого союзника рядом'], gift: ['Бросить подарок', 'Выберите союзника или свободную клетку в радиусе 3 — там окажется подарок с лутом'], boost: ['Ускорить союзника', 'Выберите союзника в радиусе 2'], turret: ['Поставить турель', 'Выберите клетку рядом'] };
     if (own && T.ability && !view.winner) {
       const ok = R.abilityTargets(view, u).length > 0 && (T.ability !== 'mines' || u.minesLeft > 0 || R.canAct(view, u));
       const active = mode === 'ability';
@@ -2295,9 +2426,16 @@
       const prev = Number(store.get(localStorage, CAMP_KEY)) || 0;
       if (camp > prev && camp <= prev + 1) store.set(localStorage, CAMP_KEY, String(camp));
     }
+    const evl = state.ai && state.ai.event;
+    if (evl && won && !profile) {
+      const prev = eventDone();
+      if (evl > prev && evl <= prev + 1) store.set(localStorage, EV_KEY, String(evl));
+    }
     const next = camp ? camp + 1 : 0;
     const nextOpen = next && next <= R.CAMPAIGN.length && next <= Math.max(campaignDone(), won ? camp : 0) + 1;
-    $('btnNextLevel').classList.toggle('hidden', !(camp && won && nextOpen));
+    $('btnNextLevel').classList.toggle('hidden', !((camp && won && nextOpen) || (evl && won && evl < R.EVENT.levels.length)));
+    $('btnNextLevel').textContent = evl ? '▶ Следующий бой' : '▶ Следующий уровень';
+    if (evl && won) sub = evl < R.EVENT.levels.length ? '🎄 Новогодний бой пройден! Следующий уже открыт.' : '🎄 Все новогодние бои пройдены!';
     if (camp && won && next > R.CAMPAIGN.length) sub = '🏆 Ты прошёл всю кампанию, включая секретный уровень!';
     else if (camp && won && next === R.CAMPAIGN.length) sub = '🔓 Открыт СЕКРЕТНЫЙ уровень: «Враги админа»!';
     $('overSub').textContent = sub;
@@ -2308,6 +2446,7 @@
       const d = rw[view.you];
       rt = d >= 0 ? `+${d} 💰` : `−${-d} 💰`; rc = d >= 0 ? 'plus' : 'minus';
     }
+    if (rw && rw.unit && R.UNIT_TYPES[rw.unit]) { rt += ` · новый юнит: ${R.UNIT_TYPES[rw.unit].name}!`; sub = `🎁 ${R.UNIT_TYPES[rw.unit].name} теперь твой — добавь его в «Отряд»!`; $('overSub').textContent = sub; }
     ore.textContent = rt;
     ore.className = 'over-reward ' + rc;
     if (overShownFor !== state.gameId) {
@@ -2566,6 +2705,7 @@
         ctx.fillStyle = col;
         ctx.fillRect(0, fx(y) * C, C * N, C);
       }
+      if (winterBoard()) drawSnowFloor();
       return;
     }
     // ровная «шахматка» без тяжёлой сетки, в меру тёмная
@@ -2584,6 +2724,50 @@
     for (const [y, col] of [[0, 'rgba(239,68,68,0.07)'], [1, 'rgba(239,68,68,0.04)'], [6, 'rgba(59,130,246,0.04)'], [7, 'rgba(59,130,246,0.07)']]) {
       ctx.fillStyle = col;
       ctx.fillRect(0, fx(y) * C, C * N, C);
+    }
+    if (winterBoard()) drawSnowFloor();
+  }
+  // ---- новогоднее оформление поля: снежинки на полу, шапки снега на стенах, снегопад
+  const winterBoard = () => festiveOn() || !!(state && state.ai && state.ai.event);
+  function drawSnowFloor() {
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const px = fx(x) * C, py = fx(y) * C, seed = (x * 31 + y * 17) % 23;
+      ctx.fillStyle = 'rgba(226,240,255,0.22)';
+      ctx.fillRect(px + (2 + seed % 9) * S, py + (2 + (seed * 3) % 11) * S, S, S);
+      ctx.fillRect(px + (5 + (seed * 5) % 8) * S, py + (6 + (seed * 7) % 8) * S, S, S);
+      if (seed % 4 === 0) { // сугробик у нижней кромки клетки
+        ctx.fillStyle = 'rgba(226,240,255,0.16)';
+        ctx.fillRect(px + (seed % 6) * S, py + C - 2 * S, 5 * S, S);
+        ctx.fillRect(px + (seed % 6 + 1) * S, py + C - 3 * S, 3 * S, S);
+      }
+    }
+  }
+  function snowCap(px, py, seed) {
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(px + S, py, C - 2 * S, 2 * S);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(px + S, py + 2 * S, C - 2 * S, S);
+    ctx.fillStyle = '#f8fafc';
+    for (const dx of [2, 6, 10, 13]) {
+      const h = 1 + ((seed + dx) % 3);
+      ctx.fillRect(px + dx * S, py + 2 * S, S, h * S);
+    }
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(px + 2 * S, py, 4 * S, S);
+  }
+  function drawSnowfall(dt) {
+    const W = C * N;
+    if (!flakes.length || flakes.W !== W) {
+      flakes.length = 0; flakes.W = W;
+      for (let i = 0; i < 34; i++) flakes.push({ x: Math.random() * W, y: Math.random() * W, v: 0.4 + Math.random() * 0.8, ph: Math.random() * 6, big: Math.random() < 0.25 });
+    }
+    for (const f of flakes) {
+      f.y += f.v * C * dt * 0.9;
+      f.x += Math.sin(f.ph + f.y / (C * 1.5)) * S * dt * 6;
+      if (f.y > W) { f.y = -S * 2; f.x = Math.random() * W; }
+      ctx.fillStyle = f.big ? 'rgba(255,255,255,0.75)' : 'rgba(226,240,255,0.55)';
+      const sz = f.big ? 2 * S : S;
+      ctx.fillRect(snap(f.x), snap(f.y), sz, sz);
     }
   }
 
@@ -2661,6 +2845,7 @@
       ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.fillRect(fx(w.x) * C + 2 * S, fx(w.y) * C + 2 * S, C, C - S);
       ctx.drawImage(Sprites.get('wall'), fx(w.x) * C, fx(w.y) * C, C, C);
+      if (winterBoard()) snowCap(fx(w.x) * C, fx(w.y) * C, w.x * 7 + w.y * 3);
     }
     for (const c of view.crates) {
       let yo = ((Math.floor(now / 500) + c.x + c.y) % 2) * -S;
@@ -2673,7 +2858,7 @@
       const px = fx(c.x) * C, py = fx(c.y) * C;
       ctx.fillStyle = 'rgba(0,0,0,0.4)';
       ctx.fillRect(px + 3 * S, py + 14 * S, 10 * S, 2 * S);
-      ctx.drawImage(Sprites.get('crate'), px, snap(py + yo), C, C);
+      ctx.drawImage(c.gift ? Sprites.get('gift', c.gift) : Sprites.get('crate'), px, snap(py + yo), C, C);
     }
     for (const d of view.units) {
       if (!R.revivable(view, d) || R.unitAt(view, d.x, d.y) || !R.hasReviver(view, d.side)) continue; // надгробия — только если есть кому воскрешать
@@ -2740,6 +2925,19 @@
           ctx.fillStyle = k % 2 ? '#84cc16' : '#d9f99d';
           ctx.fillRect(snap(gx + (4 + k * 4) * S), snap(py + (6 - ph2 * 7) * S), S, S);
         }
+        ctx.globalAlpha = alpha;
+      }
+      if (u.burning > 0) {
+        // язычки пламени у ног и на плечах
+        for (let k = 0; k < 4; k++) {
+          const ph3 = (now / 140 + k * 1.7 + ph) % 3;
+          const fx0 = gx + (3 + k * 3) * S, fy0 = py + (13 - Math.floor(ph3 * 2) - (k % 2) * 4) * S;
+          ctx.fillStyle = ph3 < 1 ? '#fde047' : ph3 < 2 ? '#fb923c' : '#ef4444';
+          ctx.fillRect(fx0, fy0, S, S * (ph3 < 1 ? 2 : 1));
+        }
+        ctx.globalAlpha = 0.14;
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(gx + 3 * S, py + 3 * S, 10 * S, 12 * S);
         ctx.globalAlpha = alpha;
       }
       if (u.frozen > 0) {
@@ -2921,7 +3119,7 @@
         const HIT = {
           shotgun: ['#fb923c', '#facc15'], knife: ['#e5e7eb', '#ef4444'], bone: ['#f8fafc', '#d1d5db'], syringe: ['#22d3ee', '#fff'],
           dart: ['#22d3ee', '#fff'], poison: ['#84cc16', '#d9f99d'], skull: ['#a78bfa', '#7c3aed', '#fff'], claw: ['#4ade80', '#ef4444'], ice: ['#a5f3fc', '#fff'], frost: ['#a5f3fc', '#67e8f9', '#fff'], scan: ['#22d3ee', '#a5f3fc', '#fff'], punch: ['#fb923c', '#9ca3af', '#fff'], shield: ['#22d3ee', '#93c5fd'], wave: ['#4ade80', '#bbf7d0'],
-          bolt: ['#facc15', '#fde68a', '#fff'], sword: ['#d6e3ff', '#90ecff', '#fb007e', '#fff'],
+          bolt: ['#facc15', '#fde68a', '#fff'], sword: ['#d6e3ff', '#90ecff', '#fb007e', '#fff'], snow: ['#fff', '#e0f2fe', '#bae6fd'], gift: ['#fff', '#facc15'],
         };
         burst(b, p.kind === 'punch' ? 14 : 8, HIT[p.kind] || ['#fff', TEAM_COL[p.side] || '#fff'], 1.6);
         if (p.kind === 'punch' || p.kind === 'bone' || p.kind === 'sword') shake = Math.max(shake, 2.5);
@@ -2998,6 +3196,21 @@
             ctx.fillRect(snap(cx + Math.cos(aa) * r - S / 2), snap(cy + Math.sin(aa) * r - S / 2), S, S);
           }
         }
+      } else if (p.kind === 'snow') {
+        // снежок: невысокая дуга
+        const z = Math.sin(t * Math.PI) * C * 0.45;
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(snap(hx - S), snap(hy - S), 2 * S, 2 * S);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(snap(hx - 1.5 * S), snap(hy - z - 1.5 * S), 3 * S, 3 * S);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(snap(hx - 1.5 * S), snap(hy - z - 1.5 * S), 2 * S, 2 * S);
+      } else if (p.kind === 'gift') {
+        // подарок летит высокой дугой
+        const z = Math.sin(t * Math.PI) * C * 1.4, sz = Math.round(C * 0.6 / S) * S;
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(snap(hx - sz / 3), snap(hy + sz / 4), Math.round(sz / 1.5), S);
+        ctx.drawImage(Sprites.get('gift', p.side), snap(hx - sz / 2), snap(hy - z - sz / 2), sz, sz);
       } else if (p.kind === 'grenade') {
         const z = Math.sin(t * Math.PI) * C * 1.3;
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -3022,6 +3235,24 @@
         ctx.fillRect(snap(hx - S), snap(hy - S), 2 * S, 2 * S);
       }
     }
+    // молнии удара током
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const bl = bolts[i], t = (now - bl.t0) / bl.dur;
+      if (t >= 1) { bolts.splice(i, 1); continue; }
+      if (Math.floor(now / 45) % 3 === 0) continue; // мерцание
+      for (let k = 1; k < bl.pts.length; k++) {
+        const a = bl.pts[k - 1], b = bl.pts[k];
+        let px = a.x, py = a.y;
+        for (let j = 1; j <= 4; j++) {
+          const tx = a.x + (b.x - a.x) * j / 4 + (j < 4 ? (Math.random() - 0.5) * C * 0.35 : 0);
+          const ty = a.y + (b.y - a.y) * j / 4 + (j < 4 ? (Math.random() - 0.5) * C * 0.35 : 0);
+          pixLine(px, py, tx, ty, 2 * S, '#60a5fa', 1);
+          pixLine(px, py, tx, ty, S, '#fef9c3', 1);
+          px = tx; py = ty;
+        }
+      }
+    }
+    if (winterBoard()) drawSnowfall(dt);
     // взрывы
     for (let i = booms.length - 1; i >= 0; i--) {
       const b = booms[i];
@@ -3106,6 +3337,7 @@
   }
 
   applyUI();
+  applyFestive();
   requestAnimationFrame(frame);
   updateScreens(); // меню с живым фоном видно сразу, пока идёт подключение
 })();

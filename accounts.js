@@ -173,7 +173,8 @@ async function loadByName(lc) {
 // Поля, добавленные в новых версиях, — со значениями по умолчанию
 function normalize(p) {
   p.coins = Math.max(0, Math.floor(p.coins || 0));
-  p.unlocked = Array.isArray(p.unlocked) ? p.unlocked.filter((t) => R.SHOP_UNITS.includes(t) || R.SPECIAL_UNITS.includes(t)) : [];
+  p.unlocked = Array.isArray(p.unlocked) ? p.unlocked.filter((t) => R.SHOP_UNITS.includes(t) || R.SPECIAL_UNITS.includes(t) || R.EVENT_UNITS.includes(t)) : [];
+  p.events = p.events && typeof p.events === 'object' ? p.events : {}; // прогресс ивентов: { ny2027: { done, gift } }
   if (R.squadError(p.squad, p.unlocked)) p.squad = R.DEFAULT_SQUAD.slice();
   p.mine = p.mine || { level: 1, last: Date.now() };
   p.daily = p.daily || { streak: 0, last: null };
@@ -414,7 +415,7 @@ async function adminAction(admin, d) {
       break;
     }
     case 'unlockAll':
-      t.unlocked = R.SHOP_UNITS.concat(t.unlocked.filter((x) => R.SPECIAL_UNITS.includes(x))); // особых не трогаем
+      t.unlocked = R.SHOP_UNITS.concat(t.unlocked.filter((x) => R.SPECIAL_UNITS.includes(x) || R.EVENT_UNITS.includes(x))); // особых и ивентовых не трогаем
       msg = 'открыты все юниты';
       break;
     case 'resetTimers':
@@ -425,7 +426,7 @@ async function adminAction(admin, d) {
     case 'grantSpecial':
     case 'revokeSpecial': {
       const unit = String(d.unit || '');
-      if (!R.SPECIAL_UNITS.includes(unit)) return { error: 'Неизвестный особый юнит' };
+      if (!R.SPECIAL_UNITS.includes(unit) && !R.EVENT_UNITS.includes(unit)) return { error: 'Неизвестный особый юнит' };
       const has = t.unlocked.includes(unit);
       if (d.op === 'grantSpecial') {
         if (has) return { error: `У игрока «${t.name}» уже есть ${R.UNIT_TYPES[unit].name}` };
@@ -478,6 +479,37 @@ function campaignWin(p, level) {
   return { coins };
 }
 
+// ---------------------------------------------------------------- Новогодний ивент
+function eventState(p) {
+  p.events = p.events || {};
+  if (!p.events[R.EVENT.id]) p.events[R.EVENT.id] = { done: 0, gift: null };
+  return p.events[R.EVENT.id];
+}
+// Победа в бою ивента: монеты за первое прохождение, за последний бой — ивентовый юнит
+function eventWin(p, level) {
+  const E = R.EVENT, st = eventState(p);
+  if (level < 1 || level > E.levels.length || level > st.done + 1) return { coins: 0 };
+  if (level <= st.done) return { coins: 0, repeat: true };
+  st.done = level;
+  const L = E.levels[level - 1];
+  p.coins += L.reward;
+  let unit = null;
+  if (L.unit && !p.unlocked.includes(E.unit)) { p.unlocked.push(E.unit); unit = E.unit; }
+  save(p);
+  return { coins: L.reward, unit };
+}
+// Подарок под ёлкой: раз в день, пока идёт ивент
+function eventGift(p) {
+  if (!R.eventActive()) return { error: 'Ивент уже закончился' };
+  const st = eventState(p), today = dayKey();
+  if (st.gift === today) return { error: 'Сегодняшний подарок уже открыт — приходите завтра' };
+  st.gift = today;
+  const coins = R.EVENT.gifts[Math.floor(Math.random() * R.EVENT.gifts.length)];
+  p.coins += coins;
+  save(p);
+  return { coins };
+}
+
 // ---------------------------------------------------------------- Таблица рекордов (по приколу)
 // Несколько списков по 10 мест; пересчёт не чаще раза в 30 секунд
 const BOARD_SIZE = 10;
@@ -506,11 +538,12 @@ function profileView(p) {
   return {
     name: p.name, admin: isAdmin(p), adminFull: isFullAdmin(p), coins: p.coins, campaign: p.campaign || 0, unlocked: p.unlocked.slice(), squad: p.squad.slice(),
     stats: Object.assign({}, p.stats), mine: mineInfo(p), daily: dailyInfo(p), roulette: !!p.roulette,
+    event: { done: (p.events && p.events[R.EVENT.id] && p.events[R.EVENT.id].done) || 0, giftToday: !!(p.events && p.events[R.EVENT.id] && p.events[R.EVENT.id].gift === dayKey()) },
   };
 }
 
 module.exports = {
-  leaderboard,
+  leaderboard, eventWin, eventGift,
   pickByRarity,
   rooms: {
     save: (code, data) => store.saveRoom(code, data),

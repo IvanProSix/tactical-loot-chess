@@ -57,6 +57,9 @@
       desc: 'Способность (Действие): воскрешает союзника, погибшего не больше 3 раундов назад, если стоит вплотную к его надгробию. Воскрешённый встаёт с половиной HP и ходит со следующего хода. Только 2 раза за игру. Командира воскресить нельзя.' },
     poisoner: { name: 'Дротист', role: 'control', hp: 4, move: 3, dmg: 1, range: 3, minRange: 1, cost: 3, price: 450, poisonOnHit: true,
       desc: 'Отравленный дротик: +1 стак яда (максимум 3) и срок 2 хода. В конце своего хода цель теряет по 1 HP за каждый стак (щит не спасает). Командир устойчив: не больше 1 урона от яда за ход. Каждое лечение Медика снимает 1 стак.' },
+    // Ивентовые юниты: в магазине их нет, достаются за ивент
+    elf: { name: 'Эльф', role: 'support', hp: 4, move: 3, dmg: 1, range: 2, minRange: 1, cost: 2, price: 0, event: 'ny2027', rarity: 3, ability: 'gift',
+      desc: 'Новогодний юнит. Кидается снежками. Способность (Действие): бросает подарок на клетку в радиусе 3 — прямо в руки союзнику или на пол. Свои найдут внутри лут. Враг видит подарок как обычный ящик, а внутри сюрприз: горение, яд, заморозка или удар током по нему и его соседям. Перезарядка 2 хода, на поле — не больше 2 подарков от одного эльфа.' },
     // Особые юниты: в магазине их нет, выдаёт только администратор
     elephant: { name: 'Зелёный слоник', role: 'special', hp: 8, move: 3, dmg: 2, range: 2, minRange: 1, cost: 3, price: 0, special: true, ability: 'trumpet', knockback: true, trample: true,
       desc: 'Особый юнит — выдаёт только администратор. ТАРАН: ходит сквозь стены, ломая их, и сквозь врагов — враг на пути получает урон и отлетает (если некуда — +1 урона, и слоник останавливается). Атака отбрасывает цель. Способность: трубный рёв — враги вокруг получают 1 урона и отлетают.' },
@@ -108,7 +111,7 @@
     heavy: 'punch', engineer: 'laser', saboteur: 'knife', drone: 'laser', shieldbearer: 'shield', signaller: 'wave',
     elephant: 'bone', liquidator: 'shotgun', bishop: 'bolt', sosud: 'sword', turret: 'laser', tracker: 'scan', icemage: 'ice',
     necromancer: 'skull', zombie: 'claw', paramedic: 'syringe', poisoner: 'poison',
-    skeleton: 'bone', defender: 'shield', sapper: 'laser', barrier: 'laser',
+    skeleton: 'bone', defender: 'shield', sapper: 'laser', barrier: 'laser', elf: 'snow',
   };
   const BARRIER = { max: 2, cooldown: 2 }; // Защитник
   const MINES = { count: 2, cooldown: 2, dmg: 3 }; // Сапёр
@@ -118,6 +121,9 @@
   const RAISE = { count: 3, max: 3, cooldown: 5, life: 3 }; // Некромант; зомби живут 3 хода
   const REVIVE = { uses: 2, rounds: 3, radius: 1 }; // Парамедик: надгробие — только вплотную
   const POISON = { turns: 2, dmg: 1, maxStacks: 3, commanderCap: 1 }; // Дротист: стаки яда
+  // Эльф: подарки. Чужой подарок — одно из четырёх проклятий
+  const GIFT = { range: 3, cooldown: 2, max: 2, burn: { turns: 3, dmg: 1 }, freeze: 2, shock: { dmg: 2, chain: 1, max: 3 } };
+  const CURSES = { burn: 'горение', poison: 'отравление', freeze: 'заморозка', shock: 'удар током' };
   // Можно ли воскресить павшего юнита (для Парамедика и надгробий)
   // Есть ли у команды живой Парамедик с неизрасходованными воскрешениями (иначе надгробий нет)
   function hasReviver(g, side) {
@@ -132,6 +138,27 @@
   const BASIC_UNITS = ['assault', 'sniper', 'scout'];
   const SHOP_UNITS = Object.keys(UNIT_TYPES).filter((k) => UNIT_TYPES[k].price > 0);
   const SPECIAL_UNITS = Object.keys(UNIT_TYPES).filter((k) => UNIT_TYPES[k].special);
+  const EVENT_UNITS = Object.keys(UNIT_TYPES).filter((k) => UNIT_TYPES[k].event);
+
+  // ---- Новогодний ивент. Даты — по Москве; end — первый день, когда ивента уже нет
+  const EVENT = {
+    id: 'ny2027', name: 'Новогодний ивент', start: '2026-12-01', end: '2027-01-15', until: 'до 14 января', unit: 'elf',
+    levels: [
+      { name: 'Снежная разведка', desc: 'Эльф и пара разведчиков. Разомнись и посмотри, как летят подарки.', enemy: ['elf', 'scout', 'scout'], cmdHp: 8, ai: 'easy', reward: 150 },
+      { name: 'Подарки с сюрпризом', desc: 'Два эльфа раскидывают подарки. Не всё то лут, что ящик!', enemy: ['elf', 'elf', 'assault', 'skeleton', 'sniper'], cmdHp: 10, ai: 'medium', reward: 250 },
+      { name: 'Ледяная крепость', desc: 'Защитник строит стены, Медик лечит, эльфы прикрывают. Победа — и Эльф твой навсегда.', enemy: ['elf', 'elf', 'defender', 'grenadier', 'medic'], cmdHp: 14, ai: 'medium', reward: 400, unit: true },
+    ],
+    gifts: [50, 75, 100, 100, 150, 200, 300], // подарок под ёлкой: раз в день, монеты наугад
+  };
+  const eventDay = (t) => new Date((t == null ? Date.now() : t) + 3 * 3600e3).toISOString().slice(0, 10);
+  function eventActive(t) { const d = eventDay(t); return d >= EVENT.start && d < EVENT.end; }
+  // в новогодних боях Эльф всегда в отряде игрока: добавляется пятым или встаёт вместо последнего
+  function eventSquad(squad) {
+    const s = (squad || DEFAULT_SQUAD).slice(0, SQUAD_MAX);
+    if (s.includes(EVENT.unit)) return s;
+    if (s.length < SQUAD_MAX) s.push(EVENT.unit); else s[s.length - 1] = EVENT.unit;
+    return s;
+  }
   const SQUAD_BUDGET = 12;
   const SQUAD_MAX = 5; // без Командира
   const DEFAULT_SQUAD = ['sniper', 'assault', 'scout', 'assault', 'sniper'];
@@ -542,9 +569,28 @@
     }
     if (!ab || !canAct(g, u)) return [];
     if (ab === 'heal') {
-      // лечит раненых и снимает яд (даже при полном HP)
+      // лечит раненых, снимает яд и тушит горящих (даже при полном HP)
       return g.units.filter((o) => o.alive && o !== u && o.side === u.side && !UNIT_TYPES[o.type].static &&
-        cheb(o, u) <= 1 && (o.hp < o.maxHp || o.poisoned > 0)).map((o) => ({ x: o.x, y: o.y, id: o.id }));
+        cheb(o, u) <= 1 && (o.hp < o.maxHp || o.poisoned > 0 || o.burning > 0)).map((o) => ({ x: o.x, y: o.y, id: o.id }));
+    }
+    if (ab === 'gift') {
+      // Эльф: подарок союзнику в руки или на свободную клетку (летит навесом — стены не мешают)
+      if (u.giftCd > 0) return [];
+      const placed = g.crates.filter((c) => c.giftOwner === u.id).length;
+      const out = [];
+      for (let y = u.y - GIFT.range; y <= u.y + GIFT.range; y++) {
+        for (let x = u.x - GIFT.range; x <= u.x + GIFT.range; x++) {
+          if (!inBounds(x, y) || (x === u.x && y === u.y) || isWall(g, x, y)) continue;
+          const o = unitAt(g, x, y);
+          if (o) {
+            if (o.side === u.side && !UNIT_TYPES[o.type].static && !UNIT_TYPES[o.type].auto) out.push({ x, y, id: o.id });
+            continue;
+          }
+          if (placed >= GIFT.max || crateAt(g, x, y) || g.mines.some((m) => m.x === x && m.y === y && m.side === u.side)) continue;
+          out.push({ x, y });
+        }
+      }
+      return out;
     }
     if (ab === 'detonate') {
       // Дрон: самоподрыв, если рядом есть видимый враг
@@ -630,7 +676,7 @@
     BUFF_CAP, rammable, unitDmg, unitRange, isBehind, sniperLocked,
     canUseUnit, canMove, canAct, canShoot, moveRange, reachable, moveCells, pathTo, attackInfo, targets,
     CAMPAIGN, AI_LEVELS, ROLES, SQUAD_SAME_MAX, BARRIER, MINES, DETONATE, SOSUD, canJet, SHOT_KIND, FREEZE, RAISE, REVIVE, POISON, revivable, hasReviver, BASIC_UNITS, SHOP_UNITS, SPECIAL_UNITS, SQUAD_BUDGET, SQUAD_MAX, DEFAULT_SQUAD, HEAL_AMOUNT, BOOST_AMOUNT,
-    squadError, squadCost, isHidden, abilityTargets,
+    squadError, squadCost, isHidden, abilityTargets, GIFT, CURSES, EVENT_UNITS, EVENT, eventDay, eventActive, eventSquad,
     jetpackCells, mineCells, hasUsefulMove, hasUsefulAct, shouldAutoEnd,
   };
 });

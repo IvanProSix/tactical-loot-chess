@@ -16,6 +16,7 @@ const MenuBG = (() => {
   let units = [], crates = [], shots = [], booms = [], sparks = [];
   let walls = new Set();
   let crateTimer = 2;
+  let festive = false, flakes = []; // новогоднее оформление: снегопад, снег на стенах, подарки и эльфы
   const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const lowPower = (navigator.hardwareConcurrency || 4) <= 2;
 
@@ -52,7 +53,9 @@ const MenuBG = (() => {
     units = [];
     const n = Math.min(lowPower ? 8 : 16, Math.max(6, Math.floor((GW * GH) / 26)));
     const order = TYPES.slice().sort(() => Math.random() - 0.5);
-    for (let i = 0; i < n; i++) spawnUnit(i % 2 ? 'red' : 'blue', order[i % order.length]);
+    for (let i = 0; i < n; i++) spawnUnit(i % 2 ? 'red' : 'blue', festive && i % 4 === 0 ? 'elf' : order[i % order.length]);
+    flakes = [];
+    for (let i = 0; i < Math.round((W * H) / 900); i++) flakes.push({ x: Math.random() * W, y: Math.random() * H, v: rnd(6, 16), ph: rnd(0, 6), big: Math.random() < 0.2 });
     crates = []; shots = []; booms = []; sparks = [];
     vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.75);
     vignette.addColorStop(0, 'rgba(5,8,13,0.5)');
@@ -208,14 +211,27 @@ const MenuBG = (() => {
         const gx = wrap(c0 + c, GW), gy = wrap(r0 + r, GH);
         const x = fx + c * CELL, y = fy + r * CELL;
         ctx.drawImage((gx + gy) % 2 ? fa : fb, x, y);
+        if (festive && !walls.has(key(gx, gy))) {
+          // снежинки на полу
+          const sd = (gx * 31 + gy * 17) % 23;
+          ctx.fillStyle = 'rgba(226,240,255,0.28)';
+          ctx.fillRect(x + 2 + (sd % 9), y + 2 + ((sd * 3) % 11), 1, 1);
+          if (sd % 3 === 0) ctx.fillRect(x + 4 + ((sd * 5) % 7), y + 8 + ((sd * 7) % 6), 2, 1);
+        }
         if (walls.has(key(gx, gy))) {
           ctx.fillStyle = 'rgba(0,0,0,0.45)';
           ctx.fillRect(x + 2, y + 2, CELL, CELL - 1);
           ctx.drawImage(Sprites.get('wall'), x, y);
+          if (festive) { // шапка снега
+            ctx.fillStyle = '#f1f5f9'; ctx.fillRect(x + 1, y, CELL - 2, 2);
+            ctx.fillStyle = '#cbd5e1'; ctx.fillRect(x + 1, y + 2, CELL - 2, 1);
+            ctx.fillStyle = '#f8fafc';
+            for (const dx of [2, 6, 10, 13]) ctx.fillRect(x + dx, y + 2, 1, 1 + ((gx + gy + dx) % 3));
+          }
         }
       }
     }
-    const crate = Sprites.get('crate');
+    const crate = festive ? Sprites.get('gift', 'red') : Sprites.get('crate');
     for (const c of crates) {
       const p = screen(c.x * CELL, c.y * CELL);
       const fall = Math.pow(1 - c.drop, 2) * CELL * 4;
@@ -275,9 +291,24 @@ const MenuBG = (() => {
       ctx.fillRect(s.x, s.y, 1, 1);
     }
     ctx.globalAlpha = 1;
+    if (festive) {
+      for (const f of flakes) {
+        ctx.fillStyle = f.big ? 'rgba(255,255,255,0.85)' : 'rgba(226,240,255,0.6)';
+        ctx.fillRect(Math.round(f.x), Math.round(f.y), f.big ? 2 : 1, f.big ? 2 : 1);
+      }
+    }
     // затемнение, чтобы меню читалось поверх
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, W, H);
+  }
+
+  function snowStep(dt) {
+    for (const f of flakes) {
+      f.y += f.v * dt;
+      f.x += Math.sin(f.ph + time * 1.3) * dt * 4;
+      if (f.y > H) { f.y = -2; f.x = Math.random() * W; }
+      if (f.x < -2) f.x = W; else if (f.x > W + 2) f.x = 0;
+    }
   }
 
   function loop(now) {
@@ -287,6 +318,7 @@ const MenuBG = (() => {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     update(dt);
+    if (festive) snowStep(dt);
     draw();
   }
 
@@ -309,6 +341,12 @@ const MenuBG = (() => {
       cv.classList.add('on');
       last = performance.now();
       raf = requestAnimationFrame(loop);
+    },
+    setFestive(on) {
+      on = !!on;
+      if (on === festive) return;
+      festive = on;
+      if (cv) { build(); draw(); }
     },
     stop() {
       if (!cv) return;

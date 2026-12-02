@@ -20,10 +20,10 @@ const LEVELS = {
 const VALUE = {
   assault: 34, sniper: 48, scout: 32, skeleton: 18, medic: 42, drone: 28, shieldbearer: 38, signaller: 32, defender: 34,
   grenadier: 48, heavy: 46, engineer: 46, sapper: 36, liquidator: 50, saboteur: 54, tracker: 32, necromancer: 56,
-  zombie: 9, paramedic: 48, poisoner: 46, elephant: 72, icemage: 66, bishop: 64, sosud: 76, turret: 18, barrier: 3,
+  zombie: 9, paramedic: 48, poisoner: 46, elephant: 72, icemage: 66, bishop: 64, sosud: 76, turret: 18, barrier: 3, elf: 40,
 };
 // Кто в строю держится позади: лечат, призывают, усиливают
-const BACKLINE = new Set(['medic', 'paramedic', 'signaller', 'engineer', 'necromancer']);
+const BACKLINE = new Set(['medic', 'paramedic', 'signaller', 'engineer', 'necromancer', 'elf']);
 const WIN = 1e6;
 
 const enemy = (s) => (s === 'blue' ? 'red' : 'blue');
@@ -52,6 +52,8 @@ function cloneState(g) {
 function viewFor(g, side) {
   const v = cloneState(g);
   v.units = v.units.filter((u) => !(u.alive && u.side !== side && R.isHidden(g, u)));
+  // чужой подарок Эльфа для этой стороны — обычный ящик
+  v.crates = g.crates.map((c) => (c.gift && c.gift !== side ? { id: c.id, x: c.x, y: c.y } : c));
   v.mines = g.mines.filter((m) => m.side === side ||
     g.units.some((u) => u.alive && u.side === side && T_[u.type].mineSight && R.cheb(u, m) <= T_[u.type].mineSight));
   return v;
@@ -337,6 +339,12 @@ function evaluate(st, side, cfg, defense) {
     if (m.side !== side) continue;
     if (st.units.some((u) => u.alive && u.side === foe && R.cheb(u, m) <= 3)) s += 4;
   }
+  // свой подарок на пути врага — ловушка, рядом со своими — запас лута
+  for (const c of st.crates) {
+    if (c.gift !== side) continue;
+    if (st.units.some((u) => u.alive && u.side === foe && R.cheb(u, c) <= 2)) s += 6;
+    else if (st.units.some((u) => u.alive && u.side === side && R.cheb(u, c) <= 2)) s += 3;
+  }
   if (defense > 0) s -= threatValue(st, b, foe) * defense;
   s += Math.min(threatValue(st, b, side), 200) * 0.12; // держим соперника под прицелом
   return s;
@@ -386,6 +394,8 @@ function actionsFor(st, side, aggressive) {
     let cells = ab ? R.abilityTargets(st, u) : [];
     if (ab === 'mines' || ab === 'barrier' || ab === 'turret') cells = aggressive || !foes.length || nearestFoe(foes, u) > 5 ? [] : closest(cells, foes, 4);
     if (ab === 'raise' && aggressive) cells = [];
+    // Эльф: подарок в руки любому союзнику или на клетку поближе к врагу (ловушка)
+    if (ab === 'gift') cells = cells.filter((c) => c.id).concat(aggressive ? [] : closest(cells.filter((c) => !c.id), foes, 3));
     for (const c of cells) out.push({ type: 'ability', unitId: u.id, x: c.x, y: c.y });
     if (!aggressive && u.item && u.item.type === 'landmine' && R.canAct(st, u) && nearestFoe(foes, u) <= 4) {
       for (const c of closest(R.mineCells(st, u), foes, 3)) out.push({ type: 'mine', unitId: u.id, x: c.x, y: c.y });
