@@ -996,10 +996,20 @@
   // ---- главное меню: «Играть» сразу начинает бой, комнаты спрятаны под «С другом»
   const AI_KEY = 'tlc_ai';
   const aiLevel = () => { const l = store.get(localStorage, AI_KEY); return l === 'medium' || l === 'hard' ? l : 'easy'; };
+  // настройки боя с ИИ: время на ход и ящики; запоминаются и действуют и для кнопки «Играть»
+  const AI_SET_KEY = 'tlc_ai_settings';
+  function aiSettings() {
+    let s = null;
+    try { s = JSON.parse(store.get(localStorage, AI_SET_KEY) || 'null'); } catch (e) { /* ignore */ }
+    const out = { turnTime: 0, loot: 'normal' };
+    if (s && [30, 60, 90, 120, 0].includes(s.turnTime)) out.turnTime = s.turnTime;
+    if (s && ['off', 'normal', 'more'].includes(s.loot)) out.loot = s.loot;
+    return out;
+  }
   function startVsAI(level) {
     Sound.unlock();
     store.set(localStorage, AI_KEY, level);
-    socket.emit('vsAI', { level });
+    socket.emit('vsAI', { level, settings: aiSettings() });
   }
   $('btnPlay').onclick = () => startVsAI(aiLevel());
   function showFriendPanel(open) {
@@ -1119,8 +1129,18 @@
     ];
     $('modalBody').innerHTML = `<h2 class="modal-title">ПРОТИВ ИИ</h2>
       <div class="econ-dim" style="margin-bottom:10px">Ты воюешь своим отрядом${profile ? '' : ' (гость — стандартным)'}, ИИ собирает случайный отряд. Монеты за бой с ИИ не начисляются — их дают уровни кампании.</div>
+      <div class="room-settings ai-settings"><h3>Настройки боя</h3>${settingsRows(aiSettings(), true)}
+        <div class="rs-hint">Запоминаются и действуют и для кнопки «Играть».</div></div>
       <div class="ai-levels">${lv.map(([k, n, d, c]) => `<button class="ai-card" data-ai="${k}" style="--c:${c}"><b style="color:${c}">${n}</b><span>${d}</span></button>`).join('')}</div>`;
     for (const b of $('modalBody').querySelectorAll('[data-ai]')) b.onclick = () => { closeModal(); startVsAI(b.dataset.ai); };
+    for (const b of $('modalBody').querySelectorAll('[data-rs]')) b.onclick = () => {
+      const s = aiSettings(), k = b.dataset.rs;
+      s[k] = k === 'turnTime' ? Number(b.dataset.v) : b.dataset.v;
+      store.set(localStorage, AI_SET_KEY, JSON.stringify(s));
+      Sound.click();
+      renderVsAI();
+      if (screenNow === 'menu') renderMenu();
+    };
   }
   // ---- Бой на одном устройстве: игрок собирает отряды обеим командам
   const HS_KEY = 'tlc_hotseat';
@@ -1273,7 +1293,7 @@
       <li><b>Ящики</b> с лутом падают каждые 2 раунда (позже — чаще). Наступи на ящик — получишь предмет.</li>
       <li><b>Подарки Эльфа</b>: свой подарок — ящик с лутом (или сразу в руки союзнику). Враг видит его как обычный ящик, а внутри одно из проклятий: <b>горение</b> (−1 HP в конце своего хода, 3 хода, Медик тушит), <b>яд</b>, <b>заморозка</b> на 2 хода или <b>удар током</b> (2 урона открывшему и по 1 — до трёх его соседей по цепочке).</li>
       <li><b>Одновременные ходы</b> (настройка комнаты): оба игрока планируют ход в одно время. Потом действия выполняются по очереди — 1-е действие одного, 1-е другого и так далее; кто начинает, меняется каждый раунд. Если клетку уже заняли или цель ушла, действие срывается.</li>
-      <li><b>Таймер</b> хода в бою с другом — 60 секунд (в комнате можно выбрать от 30 секунд до «без лимита»). Не успел — ход переходит сопернику. С ботами и в кампании время не ограничено.</li>
+      <li><b>Таймер</b> хода в бою с другом — 60 секунд (в комнате можно выбрать от 30 секунд до «без лимита»). Не успел — ход переходит сопернику. С ботами — по умолчанию без лимита (меняется в окне «Боты»), в кампании время не ограничено.</li>
       <li><b>Управление</b>: ЛКМ — выбрать/ходить/атаковать, ПКМ или Esc — отмена, Enter — конец хода, Tab — следующий юнит, M — звук. На телефоне — касание и кнопка «Отмена».</li>
       <li><b>Роли</b>: ${Object.values(R.ROLES).map((r) => `<span style="color:${r.color}">${r.icon} ${r.name}</span>`).join(' · ')}.</li></ul>`,
     mech: `<ul class="codex-list">
@@ -1976,7 +1996,9 @@
     if (document.activeElement !== ni) ni.value = myName;
     renderAccount();
     renderTutorInvite();
-    $('playSub').textContent = `бой с ботом · ${R.AI_LEVELS[aiLevel()].toLowerCase()}`;
+    const ais = aiSettings();
+    $('playSub').textContent = `бой с ботом · ${R.AI_LEVELS[aiLevel()].toLowerCase()}` + (ais.turnTime ? ` · ${ais.turnTime < 120 ? ais.turnTime + ' с' : '2 мин'}` : '') +
+      (ais.loot === 'off' ? ' · без ящиков' : ais.loot === 'more' ? ' · много ящиков' : '');
   }
   function refreshRooms() {
     if (!socket.connected || screenNow !== 'menu') return;
@@ -2120,6 +2142,9 @@
   const LOOT_OPTS = [['off', 'Нет'], ['normal', 'Обычно'], ['more', 'Чаще']];
   const MODE_OPTS = [['turns', 'По очереди'], ['simul', 'Одновременно']];
   let settingsMine = false; // настройки только что поменял этот игрок — подсказку о смене не показываем
+  const settingsRow = (name, key, opts, st, can) => `<div class="rs-row"><span class="rs-name">${name}</span><div class="rs-opts">` +
+    opts.map(([v, t]) => `<button class="btn small${st[key] === v ? ' active' : ''}" data-rs="${key}" data-v="${v}" ${can ? '' : 'disabled'}>${t}</button>`).join('') + '</div></div>';
+  const settingsRows = (st, can) => settingsRow('Время на ход', 'turnTime', TIME_OPTS, st, can) + settingsRow('Ящики с лутом', 'loot', LOOT_OPTS, st, can);
   function renderRoomSettings(seated) {
     const box = $('roomSettings');
     const st = lobby.settings;
@@ -2132,9 +2157,7 @@
       settingsMine = false;
     }
     const can = seated && lobby.phase === 'lobby';
-    const row = (name, key, opts) => `<div class="rs-row"><span class="rs-name">${name}</span><div class="rs-opts">` +
-      opts.map(([v, t]) => `<button class="btn small${st[key] === v ? ' active' : ''}" data-rs="${key}" data-v="${v}" ${can ? '' : 'disabled'}>${t}</button>`).join('') + '</div></div>';
-    box.innerHTML = '<h3>Настройки комнаты</h3>' + row('Ходы', 'mode', MODE_OPTS) + row('Время на ход', 'turnTime', TIME_OPTS) + row('Ящики с лутом', 'loot', LOOT_OPTS) +
+    box.innerHTML = '<h3>Настройки комнаты</h3>' + settingsRow('Ходы', 'mode', MODE_OPTS, st, can) + settingsRows(st, can) +
       (st.mode === 'simul' ? '<div class="rs-hint">Одновременно: оба планируют ход в одно время, потом ходы выполняются вместе — действие одного, действие другого. Кто занял клетку или ушёл из-под выстрела раньше, тот и успел.</div>' : '') +
       (can ? '<div class="rs-hint">Любая смена настроек снимает готовность у обоих.</div>' : '');
     for (const b of box.querySelectorAll('[data-rs]')) b.onclick = () => {
@@ -2149,7 +2172,7 @@
   function renderLootInfo() {
     const el = $('lootInfo');
     if (!el || !view) return;
-    if (view.loot === 'off') { el.innerHTML = '<div class="li-sub">В этом бою ящиков с лутом нет — так настроена комната.</div>'; return; }
+    if (view.loot === 'off') { el.innerHTML = '<div class="li-sub">В этом бою ящиков с лутом нет — так настроен бой.</div>'; return; }
     const lv = R.lootLevel(view.round);
     const luck = view.luck || { blue: 0, red: 0 };
     const mySide = view.you === 'blue' || view.you === 'red' ? view.you : view.turn;

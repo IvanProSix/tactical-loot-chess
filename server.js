@@ -250,7 +250,7 @@ function createGame(room) {
   };
   Object.defineProperty(g, 'room', { value: room }); // не сериализуется
   const st = room.settings || defaultSettings();
-  g.turnTime = room.bot ? 0 : st.turnTime; // с ботом и в обучении спешить некуда — без лимита времени
+  g.turnTime = st.turnTime; // у боя с ИИ свои настройки (по умолчанию — без лимита), см. startBotRoom
   g.loot = st.loot;
   g.simul = !room.bot && !room.solo && st.mode === 'simul'; // одновременные ходы — только в бою двух людей
   if (g.simul) g.plans = freshPlans();
@@ -1387,6 +1387,9 @@ function applyEventLevel(g, level) {
 function startBotRoom(socket, info, cfg) {
   if (info.code) leaveRoom(socket);
   const room = createRoom(false);
+  // бой с ИИ: время и лут — из настроек игрока, по умолчанию без лимита времени; ходы — только по очереди
+  room.settings = Object.assign(cfg.settings ? cleanSettings(cfg.settings) : Object.assign(defaultSettings(), { turnTime: 0 }), { mode: 'turns' });
+  delete cfg.settings;
   room.bot = Object.assign({ side: 'red', mode: 'ai' }, cfg);
   info.code = room.code;
   socket.join('r:' + room.code);
@@ -1912,7 +1915,7 @@ io.on('connection', (socket) => {
     if (roomSpam()) return socket.emit('errorMsg', 'Слишком много комнат, подождите немного');
     const level = ['easy', 'medium', 'hard'].includes(d && d.level) ? d.level : 'medium';
     const budget = { easy: 10, medium: 12, hard: 14 }[level];
-    startBotRoom(socket, info, { level, name: `ИИ · ${R.AI_LEVELS[level]}`, squad: randomSquad(budget), budget, randomSquad: true });
+    startBotRoom(socket, info, { level, name: `ИИ · ${R.AI_LEVELS[level]}`, squad: randomSquad(budget), budget, randomSquad: true, settings: (d && d.settings) || { turnTime: 0 } });
   });
 
   socket.on('campaign', (d) => {
