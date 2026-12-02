@@ -113,8 +113,22 @@ function newCode() {
   do { c = Array.from({ length: CODE_LEN }, () => CODE_ABC[rnd(CODE_ABC.length)]).join(''); } while (rooms.has(c));
   return c;
 }
+// Настройки комнаты для игры с другом: время на ход (0 — без лимита) и количество ящиков с лутом
+const TURN_TIMES = [30, 60, 90, 120, 0];
+const LOOT_MODES = ['off', 'normal', 'more'];
+const defaultSettings = () => ({ turnTime: R.TURN_SECONDS, loot: 'normal' });
+function cleanSettings(d) {
+  const s = defaultSettings();
+  if (d && TURN_TIMES.includes(Number(d.turnTime))) s.turnTime = Number(d.turnTime);
+  if (d && LOOT_MODES.includes(d.loot)) s.loot = d.loot;
+  return s;
+}
+// время на ход в мс; 0 — без лимита. В старых сохранённых партиях настройки нет — там 60 с
+const turnMsOf = (g) => (g.turnTime == null ? R.TURN_SECONDS : g.turnTime) * 1000;
+
 function createRoom(solo) {
   const room = {
+    settings: defaultSettings(),
     code: newCode(),
     slots: { blue: null, red: null }, // { token, name, ready, connected, socketId, graceTimer }
     phase: 'lobby', // lobby | game | over
@@ -139,7 +153,7 @@ function serializeRoom(room) {
   }
   // g.room — неперечисляемое свойство, в JSON не попадает
   const bot = room.bot ? { side: room.bot.side, mode: room.bot.mode, level: room.bot.level, campaign: room.bot.campaign || null, name: room.bot.name, budget: room.bot.budget, randomSquad: room.bot.randomSquad } : null;
-  return { slots, phase: room.phase, solo: room.solo, tutorial: !!room.tutorial, bot, game: room.game, rematch: room.rematch, rewards: room.rewards || null };
+  return { slots, phase: room.phase, solo: room.solo, tutorial: !!room.tutorial, bot, game: room.game, rematch: room.rematch, rewards: room.rewards || null, settings: room.settings };
 }
 function persistRoom(room) {
   if (!rooms.has(room.code)) return;
@@ -169,7 +183,7 @@ async function restoreRooms() {
       if (sl && Array.isArray(sl.squad) && sl.squad.some((t) => !R.UNIT_TYPES[t])) sl.squad = R.DEFAULT_SQUAD.slice();
     }
     const room = {
-      code, slots: { blue: null, red: null }, phase: data.phase || 'lobby', solo: !!data.solo, tutorial: !!data.tutorial, game: data.game || null,
+      code, settings: cleanSettings(data.settings), slots: { blue: null, red: null }, phase: data.phase || 'lobby', solo: !!data.solo, tutorial: !!data.tutorial, game: data.game || null,
       bot: data.bot || (data.tutorial ? { side: 'red', mode: 'tutorial' } : null),
       rematch: data.rematch || { blue: false, red: false }, rewards: data.rewards || null, turnTimer: null, emptySince: Date.now(),
     };
@@ -181,7 +195,7 @@ async function restoreRooms() {
     if (room.game) {
       Object.defineProperty(room.game, 'room', { value: room });
       room.game.events = null;
-      if (room.phase === 'game') room.game.turnEndsAt = Date.now() + TURN_MS + RESTORE_GRACE_MS;
+      if (room.phase === 'game' && room.game.turnEndsAt) room.game.turnEndsAt = Date.now() + turnMsOf(room.game) + RESTORE_GRACE_MS;
     } else if (room.phase !== 'lobby') room.phase = 'lobby';
     rooms.set(code, room);
     if (room.phase === 'game') scheduleTurnTimer(room);
@@ -233,12 +247,16 @@ function createGame(room) {
     log: [], seq: 1, turnEndsAt: Date.now() + TURN_MS, events: null,
   };
   Object.defineProperty(g, 'room', { value: room }); // не сериализуется
+  const st = room.settings || defaultSettings();
+  g.turnTime = st.turnTime;
+  g.loot = st.loot;
+  g.turnEndsAt = g.turnTime ? Date.now() + turnMsOf(g) : 0;
   generateWalls(g);
   placeUnits(g, {
     blue: room.slots.blue && room.slots.blue.squad,
     red: room.slots.red && room.slots.red.squad,
   });
-  spawnInitialCrates(g);
+  if (g.loot !== 'off') spawnInitialCrates(g);
   addLog(g, 'Матч начался! Цель — уничтожить вражеского Командира.', 'sys');
   addLog(g, '— Раунд 1: ход Синих', 'turn');
   return g;
@@ -351,7 +369,8 @@ function spawnInitialCrates(g) {
 function spawnCrates(g, count) {
   if (g.sim) return; // перебор ИИ: где упадут ящики, заранее никто не знает
   let spawned = 0;
-  for (let i = 0; i < count && g.crates.length < R.maxCrates(g.round); i++) {
+  const cap = R.maxCrates(g.round) + (g.loot === 'more' ? 2 : 0);
+  for (let i = 0; i < count && g.crates.length < cap; i++) {
     const free = [];
     for (let y = 1; y < N - 1; y++) for (let x = 0; x < N; x++) if (cellFree(g, x, y)) free.push([x, y]);
     if (!free.length) break;
@@ -1002,7 +1021,9 @@ function endTurn(g, reason) {
   g.activated = [];
   if (side === 'red') {
     g.round++;
-    if ((g.round - 1) % R.dropInterval(g.round) === 0) spawnCrates(g, R.cratesPerDrop(g.round));
+    const loot = g.loot || 'normal';
+    const every = loot === 'more' ? 1 : R.dropInterval(g.round); // «чаще» — ящики каждый раунд и на один больше
+    if (loot !== 'off' && (g.round - 1) % every === 0) spawnCrates(g, R.cratesPerDrop(g.round) + (loot === 'more' ? 1 : 0));
   }
   g.turn = R.other(side);
   g.turnNo++;
@@ -1020,7 +1041,7 @@ function endTurn(g, reason) {
       addLog(g, `🍀 Клевер ${SIDE_GEN[g.turn]} закончился — удача сброшена, клевер снова может выпасть`, 'loot');
     }
   }
-  g.turnEndsAt = Date.now() + (g.room && g.room.tutorial ? 3600e3 : TURN_MS);
+  g.turnEndsAt = g.room && g.room.tutorial ? Date.now() + 3600e3 : turnMsOf(g) ? Date.now() + turnMsOf(g) : 0;
   ev(g, 'turn', { turn: g.turn, round: g.round });
   addLog(g, `— Раунд ${g.round}: ход ${SIDE_GEN[g.turn]}`, 'turn');
   if (!g.sim) scheduleTurnTimer(g.room);
@@ -1096,7 +1117,7 @@ function performAction(g, side, a) {
 function scheduleTurnTimer(room) {
   clearTimeout(room.turnTimer);
   const g = room.game;
-  if (!g || room.phase !== 'game') return;
+  if (!g || room.phase !== 'game' || !g.turnEndsAt) return; // без лимита времени ход не переходит сам
   const turnNo = g.turnNo;
   room.turnTimer = setTimeout(() => {
     if (room.game !== g || room.phase !== 'game' || g.turnNo !== turnNo) return;
@@ -1127,7 +1148,10 @@ function stateFor(room, viewer) {
     turn: g.turn,
     round: g.round,
     turnNo: g.turnNo,
-    turnLeftMs: room.phase === 'game' ? Math.max(0, g.turnEndsAt - Date.now()) : 0,
+    turnLeftMs: room.phase === 'game' && g.turnEndsAt ? Math.max(0, g.turnEndsAt - Date.now()) : 0,
+    timeLimit: room.tutorial ? 0 : turnMsOf(g) / 1000, // 0 — без лимита
+    countdownMs: room.phase === 'game' && g.goAt ? Math.max(0, g.goAt - Date.now()) : 0,
+    loot: g.loot || 'normal',
     activated: g.activated.slice(),
     winner: g.winner,
     walls: g.walls.map((w) => ({ x: w.x, y: w.y })),
@@ -1168,6 +1192,7 @@ function lobbyFor(socket, room) {
   return {
     code: room.code, phase: room.phase, solo: room.solo, tutorial: !!room.tutorial,
     ai: room.bot && room.bot.mode === 'ai' ? { level: room.bot.level, campaign: room.bot.campaign || null } : null, you: viewerOf(socket, room),
+    settings: room.settings || defaultSettings(),
     slots: { blue: pub(room.slots.blue), red: pub(room.slots.red) },
   };
 }
@@ -1183,7 +1208,8 @@ function startGame(room, solo) {
   if (room.bot && room.bot.mode === 'ai' && !room.bot.campaign && room.bot.randomSquad) room.slots.red.squad = randomSquad(room.bot.budget || 12);
   room.game = createGame(room);
   if (room.bot && room.bot.campaign) applyCampaign(room.game, room.bot.campaign);
-  room.game.turnEndsAt += START_DELAY_MS; // первый ход начинается после отсчёта
+  if (room.game.turnEndsAt) room.game.turnEndsAt += START_DELAY_MS; // первый ход начинается после отсчёта
+  room.game.goAt = Date.now() + START_DELAY_MS; // клиент показывает отсчёт «3-2-1», пока не наступит это время
   room.phase = 'game';
   room.rematch = { blue: false, red: false };
   scheduleTurnTimer(room);
@@ -1641,6 +1667,18 @@ io.on('connection', (socket) => {
     const room = cur();
     if (!room || room.phase !== 'lobby') return;
     for (const s of SIDES) if (room.slots[s] && room.slots[s].token === info.token) room.slots[s].name = info.name;
+    emitLobby(room);
+  });
+
+  socket.on('roomSettings', (d) => {
+    const room = cur();
+    if (!room || room.phase !== 'lobby' || room.bot || room.tutorial || room.solo) return;
+    const side = viewerOf(socket, room);
+    if (side !== 'blue' && side !== 'red') return;
+    const next = cleanSettings(Object.assign({}, room.settings, d));
+    if (JSON.stringify(next) === JSON.stringify(room.settings)) return;
+    room.settings = next;
+    for (const s of SIDES) if (room.slots[s]) room.slots[s].ready = false; // играть по новым правилам — с согласия обоих
     emitLobby(room);
   });
 

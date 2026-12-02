@@ -244,3 +244,5 @@ small { font-size: .92em; }
 #btnFriend.active { --b: #4a86e0; --bh: #5694ee; --bt: #fff; }
 #btnCampaign { --b: #75479f; --bh: #8854b8; --bt: #f8efff; }
 #btnCreate { --b: #4f9a37; --bh: #5fb142; --bt: #fbffe9; } /* в простом меню она внутри синей панели «С другом» и остаётся зелёной */
+.rs-name { font-size: 20px; }
+.rs-hint { font-size: 18px; }

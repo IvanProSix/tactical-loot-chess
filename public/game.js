@@ -788,7 +788,7 @@
     },
     {
       text: 'У многих юнитов есть способности. Выбери Медика, нажми «★ Лечить» в его карточке, а потом — на раненого Командира рядом.',
-      hl: () => (selectedId === 'b3' ? tCell(tUnit('b0')) : tCell(tUnit('b3'))), done: () => tut.flags.healed,
+      ability: true, hl: () => (selectedId === 'b3' ? tCell(tUnit('b0')) : tCell(tUnit('b3'))), done: () => tut.flags.healed,
     },
     {
       text: 'Когда сделаешь всё, что хотел, нажми кнопку конца хода (или Enter) — ход перейдёт к сопернику. Неиспользованные действия не копятся.',
@@ -811,7 +811,7 @@
     drawSpriteTo(cv, 'guide', null, size);
   }
   function tutorStart() {
-    tut.active = true; tut.step = 0; tut.flags = {}; tut.shown = -1; tut.gameId = state && state.gameId;
+    tut.active = true; tut.step = 0; tut.flags = {}; tut.shown = -1; tut.abilityShownFor = -1; tut.gameId = state && state.gameId;
     $('tutor').classList.remove('hidden');
     drawGuideTo($('tutorAvatar'), 64);
     tutorRender();
@@ -849,7 +849,11 @@
     $('tutorAgain').classList.toggle('hidden', !st.final);
     $('tutorSkip').classList.toggle('hidden', !!st.final);
     document.querySelectorAll('.tutor-glow').forEach((e) => e.classList.remove('tutor-glow'));
-    if (st.el && $(st.el)) $(st.el).classList.add('tutor-glow');
+    if (st.el && $(st.el)) {
+      $(st.el).classList.add('tutor-glow');
+      // на телефоне проводник закрывает низ экрана — нужную кнопку прокручиваем в центр
+      if (narrowScreen()) $(st.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
   }
   // проверка выполнения текущего шага (вызывается после событий и выбора юнита)
   function tutorTick() {
@@ -1213,7 +1217,7 @@
       overHidden = false;
       onSynced();
       if (isNew && s.phase === 'game' && s.turnNo === 1 && s.activated.length === 0) {
-        if (s.turnLeftMs > R.TURN_SECONDS * 1000 + 2500) startCountdown();
+        if (s.countdownMs != null ? s.countdownMs > 300 : s.turnLeftMs > R.TURN_SECONDS * 1000 + 2500) startCountdown();
         else { showBanner('БОЙ НАЧАЛСЯ!', 'neutral'); Sound.turn(); }
       }
       return;
@@ -1910,11 +1914,42 @@
     else if (seated && other && !other.ready) msg = 'Ждём готовности соперника…';
     else if (seated) msg = 'Оба готовы — начинаем!';
     $('lobbyMsg').textContent = msg;
+    renderRoomSettings(seated);
+  }
+
+  // ---- настройки комнаты: менять может любой из двух игроков, готовность при этом снимается у обоих
+  const TIME_OPTS = [[30, '30 с'], [60, '60 с'], [90, '90 с'], [120, '2 мин'], [0, 'Без лимита']];
+  const LOOT_OPTS = [['off', 'Нет'], ['normal', 'Обычно'], ['more', 'Чаще']];
+  let settingsMine = false; // настройки только что поменял этот игрок — подсказку о смене не показываем
+  function renderRoomSettings(seated) {
+    const box = $('roomSettings');
+    const st = lobby.settings;
+    const show = !!st && !lobby.solo && !lobby.ai && !lobby.tutorial;
+    box.classList.toggle('hidden', !show);
+    if (!show) return;
+    const prev = prevLobby && prevLobby.settings;
+    if (prev && JSON.stringify(prev) !== JSON.stringify(st)) {
+      if (!settingsMine) { toast('Настройки комнаты изменены — проверьте их'); Sound.unready(); }
+      settingsMine = false;
+    }
+    const can = seated && lobby.phase === 'lobby';
+    const row = (name, key, opts) => `<div class="rs-row"><span class="rs-name">${name}</span><div class="rs-opts">` +
+      opts.map(([v, t]) => `<button class="btn small${st[key] === v ? ' active' : ''}" data-rs="${key}" data-v="${v}" ${can ? '' : 'disabled'}>${t}</button>`).join('') + '</div></div>';
+    box.innerHTML = '<h3>Настройки комнаты</h3>' + row('Время на ход', 'turnTime', TIME_OPTS) + row('Ящики с лутом', 'loot', LOOT_OPTS) +
+      (can ? '<div class="rs-hint">Любая смена настроек снимает готовность у обоих.</div>' : '');
+    for (const b of box.querySelectorAll('[data-rs]')) b.onclick = () => {
+      const k = b.dataset.rs, v = k === 'turnTime' ? Number(b.dataset.v) : b.dataset.v;
+      if (st[k] === v) return;
+      settingsMine = true;
+      Sound.click();
+      socket.emit('roomSettings', { [k]: v });
+    };
   }
 
   function renderLootInfo() {
     const el = $('lootInfo');
     if (!el || !view) return;
+    if (view.loot === 'off') { el.innerHTML = '<div class="li-sub">В этом бою ящиков с лутом нет — так настроена комната.</div>'; return; }
     const lv = R.lootLevel(view.round);
     const luck = view.luck || { blue: 0, red: 0 };
     const mySide = view.you === 'blue' || view.you === 'red' ? view.you : view.turn;
@@ -1996,6 +2031,8 @@
     } else w.classList.add('hidden');
   }
 
+  const narrowScreen = () => window.innerWidth <= 900;
+  const tutAbilityStep = () => tut.active && !!(TUT_STEPS[tut.step] && TUT_STEPS[tut.step].ability);
   function drawSpriteTo(cv, name, team, cssSize) {
     const d = window.devicePixelRatio || 1;
     const scale = Math.max(1, Math.floor((cssSize * d) / 16));
@@ -2108,7 +2145,14 @@
       Sound.select();
       if (mode === 'ability') toast(AB[T.ability][1]);
       renderCard();
+      // обучение на телефоне: после кнопки — обратно к полю, где нужно выбрать цель
+      if (mode === 'ability' && tutAbilityStep() && narrowScreen()) $('board').scrollIntoView({ block: 'center', behavior: 'smooth' });
     };
+    // обучение на телефоне: карточка под полем, кнопку способности надо показать и подсветить
+    if (ab && mode !== 'ability' && tutAbilityStep()) {
+      ab.classList.add('tutor-glow');
+      if (narrowScreen() && tut.abilityShownFor !== tut.step) { tut.abilityShownFor = tut.step; ab.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    }
     const b = $('btnItem');
     if (b) b.onclick = () => {
       Sound.unlock();
@@ -2970,12 +3014,13 @@
     if (!state || !view) return;
     const el = $('timer');
     if (state.phase !== 'game') { el.textContent = '--'; el.classList.remove('warn'); $('timerFill').style.width = '0%'; return; }
-    if (state.tutorial) { if (el.textContent !== '∞') { el.textContent = '∞'; el.classList.remove('warn'); $('timerFill').style.width = '100%'; } return; }
+    if (state.tutorial || state.timeLimit === 0) { if (el.textContent !== '∞') { el.textContent = '∞'; el.classList.remove('warn'); $('timerFill').style.width = '100%'; } return; }
     const left = Math.max(0, deadline - now);
     const sec = Math.ceil(left / 1000);
     if (el.textContent !== String(sec)) {
-      el.textContent = String(Math.min(sec, R.TURN_SECONDS));
-      $('timerFill').style.width = Math.min(100, (left / (R.TURN_SECONDS * 1000)) * 100) + '%';
+      const limit = state.timeLimit || R.TURN_SECONDS;
+      el.textContent = String(Math.min(sec, limit));
+      $('timerFill').style.width = Math.min(100, (left / (limit * 1000)) * 100) + '%';
     }
     el.classList.toggle('warn', sec <= 10);
     if (sec <= 5 && sec > 0 && sec !== lastTickSec && actingSide()) Sound.tick();

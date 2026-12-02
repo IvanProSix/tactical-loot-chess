@@ -761,3 +761,14 @@ body { line-height: 1.25; }
 #btnCreate { --b: #3568b8; --bh: #4179d0; --bt: #eef5ff; }
 #btnCampaign { --b: #75479f; --bh: #8854b8; --bt: #f8efff; }
 #btnVsAI { --b: #4f9a37; --bh: #5fb142; --bt: #fbffe9; } /* «Боты» / «Против ИИ» — зелёная */
+
+/* настройки комнаты в лобби */
+.room-settings { margin: 4px auto 14px; padding: 10px 12px; max-width: 620px; background: var(--well); border: 2px solid var(--edge); }
+.room-settings h3 { margin: 0 0 8px; }
+.rs-row { display: grid; grid-template-columns: 150px 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.rs-name { color: var(--dim); font-size: 16px; }
+.rs-opts { display: flex; gap: 6px; flex-wrap: wrap; }
+.rs-hint { color: var(--dim); font-size: 14px; }
+@media (max-width: 600px) { .rs-row { grid-template-columns: 1fr; gap: 4px; } }
+/* обучение на телефоне: проводник внизу экрана — под ним оставлено место, чтобы карточку юнита можно было прокрутить выше него */
+@media (max-width: 900px) { body:has(#tutor:not(.hidden)) #game { padding-bottom: 300px; } }
