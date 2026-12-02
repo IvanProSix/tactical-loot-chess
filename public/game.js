@@ -795,7 +795,7 @@
       el: 'btnEndTurn', done: () => view.round >= 2 && view.turn === 'blue',
     },
     {
-      text: 'Соперник походил — здесь это мишени, они стоят на месте. В настоящем бою на ход даётся 60 секунд. Отменить выбор — ПКМ или Esc, на телефоне — кнопка «Отмена». Кнопка «Справка» рядом открывает справочник по всем юнитам и механикам.',
+      text: 'Соперник походил — здесь это мишени, они стоят на месте. В бою с другом на ход по умолчанию даётся 60 секунд, а с ботами время не ограничено. Отменить выбор — ПКМ или Esc, на телефоне — кнопка «Отмена». Кнопка «Справка» рядом открывает справочник по всем юнитам и механикам.',
       next: true, el: 'btnCodexGame',
     },
     {
@@ -1162,7 +1162,7 @@
       <li><b>Голубые клетки</b> — куда пойти, <b>красные рамки</b> — кого можно атаковать, <b>оранжевые</b> — таран Слоника. Наведи курсор на врага — увидишь урон.</li>
       <li><b>Стены и Преграды</b> закрывают движение и линию огня. Гранаты летят навесом.</li>
       <li><b>Ящики</b> с лутом падают каждые 2 раунда (позже — чаще). Наступи на ящик — получишь предмет.</li>
-      <li><b>Таймер</b> хода — 60 секунд. Не успел — ход переходит сопернику.</li>
+      <li><b>Таймер</b> хода в бою с другом — 60 секунд (в комнате можно выбрать от 30 секунд до «без лимита»). Не успел — ход переходит сопернику. С ботами и в кампании время не ограничено.</li>
       <li><b>Управление</b>: ЛКМ — выбрать/ходить/атаковать, ПКМ или Esc — отмена, Enter — конец хода, Tab — следующий юнит, M — звук. На телефоне — касание и кнопка «Отмена».</li>
       <li><b>Роли</b>: ${Object.values(R.ROLES).map((r) => `<span style="color:${r.color}">${r.icon} ${r.name}</span>`).join(' · ')}.</li></ul>`,
     mech: `<ul class="codex-list">
@@ -1309,6 +1309,20 @@
     box.innerHTML = html;
   }
 
+  // ходы кончились — кнопка конца хода мигает, чтобы было видно, куда нажимать
+  // ход почти исчерпан: новых юнитов задействовать нельзя, а ударить или применить что-то уже некому — осталось разве что походить.
+  // Когда нельзя и походить, сервер завершает ход сам (R.shouldAutoEnd)
+  function turnDone() {
+    const side = view.turn;
+    const own = view.units.filter((u) => u.alive && u.side === side && !R.UNIT_TYPES[u.type].static && !R.UNIT_TYPES[u.type].auto);
+    const canStartNew = view.activated.length < 2 && own.some((u) => !view.activated.includes(u.id));
+    if (canStartNew) return false;
+    return own.filter((u) => view.activated.includes(u.id)).every((u) => !R.hasUsefulAct(view, u));
+  }
+  function endTurnHint() {
+    const on = !!(view && !view.winner && canInput() && turnDone());
+    $('btnEndTurn').classList.toggle('end-glow', on);
+  }
   // что делать прямо сейчас — одной фразой
   function moveHint() {
     const su = selUnit();
@@ -1335,7 +1349,7 @@
   function renderMoves() {
     const box = $('movesBox');
     if (!box || !view) return;
-    if (classicUI()) return renderMovesClassic();
+    if (classicUI()) { renderMovesClassic(); return endTurnHint(); }
     const side = actingSide();
     let cls = 'moves-box', html;
     const line = (hint, sub) => `<div class="mv-hint">${hint}</div>${sub ? `<div class="mv-sub">${sub}</div>` : ''}`;
@@ -1351,6 +1365,8 @@
       if (n === 0) {
         cls += ' empty';
         html = line('Нажми «Конец хода»');
+      } else if (turnDone() && !selUnit()) {
+        html = line('Можно ещё походить или нажать «Конец хода»');
       } else {
         const pips = slots.map((s, i) => `<span class="mv-unit" title="Юнит ${i + 1}: движение и действие">${i + 1}` +
           `<i class="${s.mv ? 'ok' : ''}"></i><i class="${s.ac ? 'ok act' : ''}"></i></span>`).join('');
@@ -1361,6 +1377,7 @@
     $('btnCancel').classList.toggle('hidden', !(side && (sel || mode !== 'normal')));
     box.className = cls + ' ' + view.turn + (tut.active && TUT_STEPS[tut.step] && TUT_STEPS[tut.step].el === 'movesBox' ? ' tutor-glow' : '');
     box.innerHTML = html;
+    endTurnHint();
   }
 
   function cellCenter(x, y) { return { x: (fx(x) + 0.5) * C, y: (fx(y) + 0.5) * C }; }

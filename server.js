@@ -248,7 +248,7 @@ function createGame(room) {
   };
   Object.defineProperty(g, 'room', { value: room }); // не сериализуется
   const st = room.settings || defaultSettings();
-  g.turnTime = st.turnTime;
+  g.turnTime = room.bot ? 0 : st.turnTime; // с ботом и в обучении спешить некуда — без лимита времени
   g.loot = st.loot;
   g.turnEndsAt = g.turnTime ? Date.now() + turnMsOf(g) : 0;
   generateWalls(g);

@@ -772,3 +772,7 @@ body { line-height: 1.25; }
 @media (max-width: 600px) { .rs-row { grid-template-columns: 1fr; gap: 4px; } }
 /* обучение на телефоне: проводник внизу экрана — под ним оставлено место, чтобы карточку юнита можно было прокрутить выше него */
 @media (max-width: 900px) { body:has(#tutor:not(.hidden)) #game { padding-bottom: 300px; } }
+/* ходов не осталось — кнопка конца хода мигает */
+.btn.end-glow { animation: endGlow 1s steps(2) infinite; position: relative; z-index: 2; }
+@keyframes endGlow { 0%, 100% { box-shadow: 0 0 0 3px var(--yellow), inset 0 3px 0 rgba(255,255,255,.16); } 50% { box-shadow: 0 0 0 3px transparent, inset 0 3px 0 rgba(255,255,255,.16); background: var(--bh); } }
+@media (prefers-reduced-motion: reduce) { .btn.end-glow { animation: none; box-shadow: 0 0 0 3px var(--yellow); } }
