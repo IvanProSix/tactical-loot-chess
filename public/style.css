@@ -773,8 +773,12 @@ body { line-height: 1.25; }
 /* обучение на телефоне: проводник внизу экрана — под ним оставлено место, чтобы карточку юнита можно было прокрутить выше него */
 @media (max-width: 900px) { body:has(#tutor:not(.hidden)) #game { padding-bottom: 300px; } }
 /* ходов не осталось — кнопка конца хода мигает */
-.btn.end-glow { animation: endGlow 1s steps(2) infinite; position: relative; z-index: 2; }
-@keyframes endGlow { 0%, 100% { box-shadow: 0 0 0 3px var(--yellow), inset 0 3px 0 rgba(255,255,255,.16); } 50% { box-shadow: 0 0 0 3px transparent, inset 0 3px 0 rgba(255,255,255,.16); background: var(--bh); } }
+.btn.end-glow { animation: endGlow .5s steps(2) infinite; position: relative; z-index: 2; }
+/* ходов не осталось: кнопка часто мигает ярко-жёлтой двойной рамкой, светлеет и чуть увеличивается */
+@keyframes endGlow {
+  0%, 100% { box-shadow: 0 0 0 4px #ffd45c, 0 0 0 7px var(--edge), 0 0 0 10px rgba(255,212,92,.35), inset 0 3px 0 rgba(255,255,255,.3); background: #86e05f; color: #fff; transform: scale(1.07); }
+  50% { box-shadow: 0 0 0 4px rgba(255,212,92,.25), inset 0 3px 0 rgba(255,255,255,.16), inset 0 -4px 0 rgba(0,0,0,.28); background: var(--b); transform: none; }
+}
 @media (prefers-reduced-motion: reduce) { .btn.end-glow { animation: none; box-shadow: 0 0 0 3px var(--yellow); } }
 /* таблица рекордов */
 .board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
