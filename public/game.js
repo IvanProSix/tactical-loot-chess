@@ -392,6 +392,7 @@
     if (kind === 'settings') renderSettings();
     if (kind === 'records') renderRecords();
     if (kind === 'event') renderEvent();
+    if (kind === 'games') renderGames();
   }
   function closeModal() {
     if (rouletteSpinning) return; // юнит уже выдан — дождёмся остановки ленты
@@ -935,14 +936,14 @@
     const box = $('menuBox'), acts = $('menuActions'), friend = $('friendPanel'), rooms = $('openRooms');
     if (classic) {
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('tutorInvite'), $('accountBar'), $('econBar'), $('nameField'), acts, $('menuCols'), friend, $('btnPlay'));
-      acts.append($('btnRouletteBig'), $('btnEvent'), $('btnCreate'), $('mainRow'), $('joinRow'), $('btnSolo'), $('moreRow'));
+      acts.append($('btnRouletteBig'), $('btnEvent'), $('btnCreate'), $('mainRow'), $('joinRow'), $('btnSolo'), $('moreRow'), $('btnGames'));
       $('mainRow').append($('btnVsAI'), $('btnCampaign'));
       $('moreRow').append($('btnTutorial'), $('btnCodex'), $('btnRecords'));
       rooms.append($('onlineInfo'));
       $('menuCols').prepend(rooms);
     } else {
       box.append($('btnVersion'), box.querySelector('.logo'), $('subtitle'), $('accountBar'), $('econBar'), acts, $('onlineInfo'), $('tutorInvite'), $('menuCols'));
-      acts.append($('btnRouletteBig'), $('btnPlay'), $('btnEvent'), $('mainRow'), friend, $('moreRow'));
+      acts.append($('btnRouletteBig'), $('btnPlay'), $('btnEvent'), $('mainRow'), friend, $('moreRow'), $('btnGames'));
       $('mainRow').append($('btnFriend'), $('btnCampaign'));
       $('moreRow').append($('btnTutorial'), $('btnVsAI'), $('btnCodex'), $('btnRecords'));
       friend.append($('nameField'), $('btnCreate'), $('joinRow'), $('btnSolo'), rooms);
@@ -1082,6 +1083,19 @@
     });
   }
   $('btnEvent').onclick = () => { Sound.unlock(); openModal('event'); };
+
+  // ---- Другие игры на этом сайте
+  const GAMES = [
+    { name: 'Переход', href: 'https://perehod.38-97-56-42.sslip.io/', img: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='16' height='16' fill='%232a2d36'/%3E%3Crect x='4' y='2' width='8' height='2' fill='%23e9edf2'/%3E%3Crect x='4' y='6' width='8' height='2' fill='%23e9edf2'/%3E%3Crect x='4' y='10' width='8' height='2' fill='%23e9edf2'/%3E%3Crect x='4' y='14' width='8' height='2' fill='%23e9edf2'/%3E%3Crect x='0' y='0' width='2' height='16' fill='%238a8f9a'/%3E%3Crect x='14' y='0' width='2' height='16' fill='%238a8f9a'/%3E%3Crect x='1' y='5' width='3' height='3' fill='%23f1c27d'/%3E%3Crect x='1' y='8' width='3' height='4' fill='%233b82f6'/%3E%3Crect x='1' y='12' width='1' height='2' fill='%23111'/%3E%3Crect x='3' y='12' width='1' height='2' fill='%23111'/%3E%3Crect x='12' y='5' width='3' height='3' fill='%23f1c27d'/%3E%3Crect x='12' y='8' width='3' height='4' fill='%23e3413b'/%3E%3Crect x='12' y='12' width='1' height='2' fill='%23111'/%3E%3Crect x='14' y='12' width='1' height='2' fill='%23111'/%3E%3C/svg%3E", tag: 'Новинка',
+      desc: 'Автобаттлер «толпа на толпу» на пешеходном переходе: расставь прохожих на красный, на зелёный — драка. 4 локации с боссами, погода и сетевые матчи.' },
+  ];
+  function renderGames() {
+    $('modalBody').innerHTML = `<h2 class="modal-title">Другие игры</h2>
+      <div class="econ-dim" style="margin-bottom:10px">Другие игры того же автора. Открываются в этой вкладке.</div>
+      <div class="games-list">${GAMES.map((g) => `<a class="game-card" href="${g.href}"><img src="${g.img}" alt=""><div class="gc-body"><div class="gc-name">${esc(g.name)}${g.tag ? ` <span class="cost-tag">${esc(g.tag)}</span>` : ''}</div>
+        <div class="gc-desc">${esc(g.desc)}</div><span class="btn small primary">Играть ▶</span></div></a>`).join('')}</div>`;
+  }
+  $('btnGames').onclick = () => { Sound.unlock(); openModal('games'); };
 
   // ---- таблица рекордов (по приколу): несколько списков по 10 мест
   const BOARD_TABS = [
