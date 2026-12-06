@@ -825,3 +825,12 @@ body { line-height: 1.25; }
 .lv-card.ev-card { border-left: 6px solid #b3261e !important; }
 @media (max-width: 600px) { .ev-hero { flex-direction: column; align-items: center; text-align: center; } .ev-unit { justify-content: center; } }
 .ai-settings { margin: 0 0 12px; max-width: none; }
+/* другие игры */
+.btn.games-btn { --b: #2f6f73; --bh: #3a868b; --bt: #effffe; }
+.games-list { display: flex; flex-direction: column; gap: 8px; }
+.game-card { display: flex; gap: 14px; align-items: center; padding: 10px 12px; background: var(--well); border: 2px solid var(--edge); border-left: 6px solid #2f6f73; color: var(--text); text-decoration: none; }
+.game-card:hover { background: #2b3446; }
+.game-card img { width: 80px; height: 80px; image-rendering: pixelated; flex: none; background: #141924; border: 2px solid var(--edge); }
+.gc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.gc-name { font-size: 22px; color: var(--text); }
+.gc-desc { color: var(--dim); font-size: 16px; line-height: 1.35; }

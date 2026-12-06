@@ -32,6 +32,9 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.static(path.join(__dirname, 'public')));
+// Локально: «Девять жизней» лежит в соседней папке ../nine-lives (на сервере её отдаёт nginx)
+const catsDir = path.join(__dirname, '..', 'nine-lives', 'public');
+if (require('fs').existsSync(catsDir)) app.use('/games/cats', express.static(catsDir));
 app.get('/health', (req, res) => res.json({ ok: true }));
 const server = http.createServer(app);
 // Частые пинги — «подвисшее» соединение (бывает у игроков из России к зарубежным серверам) обнаруживается за секунды;
