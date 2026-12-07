@@ -1447,6 +1447,15 @@
     }
     return { n, slots };
   }
+  // сколько ходов осталось и какие 2 юнита задействованы: у каждого — движение и действие
+  function movesSlotsHtml(n, slots, short) {
+    const cells = slots.map((s, i) => {
+      const name = s.none ? 'нет юнитов' : s.u ? R.UNIT_TYPES[s.u.type].name : 'любой юнит';
+      return `<div class="mv-slot${s.u ? ' used' : ''}"><div class="mv-name">${short ? `${i + 1}. ${name}` : `Юнит ${i + 1}: ${name}`}</div>` +
+        `<span class="mv-cell ${s.mv ? 'ok' : 'no'}">ДВИЖЕНИЕ</span><span class="mv-cell ${s.ac ? 'ok' : 'no'}">ДЕЙСТВИЕ</span></div>`;
+    }).join('');
+    return `<div class="mv-head"><span class="mv-label">ОСТАЛОСЬ ХОДОВ</span><span class="mv-count">${n}</span><span class="mv-of">из 4</span></div><div class="mv-slots">${cells}</div>`;
+  }
   function renderMovesClassic() {
     const box = $('movesBox');
     if (!box || !view) return;
@@ -1464,12 +1473,7 @@
       if (n === 0) {
         html = noMoves('Нажмите «Завершить ход» или Enter');
       } else {
-        const cells = slots.map((s, i) => {
-          const name = s.none ? 'нет юнитов' : s.u ? R.UNIT_TYPES[s.u.type].name : 'любой юнит';
-          return `<div class="mv-slot${s.u ? ' used' : ''}"><div class="mv-name">Юнит ${i + 1}: ${name}</div>` +
-            `<span class="mv-cell ${s.mv ? 'ok' : 'no'}">ДВИЖЕНИЕ</span><span class="mv-cell ${s.ac ? 'ok' : 'no'}">ДЕЙСТВИЕ</span></div>`;
-        }).join('');
-        html = `<div class="mv-head"><span class="mv-label">ОСТАЛОСЬ ХОДОВ</span><span class="mv-count">${n}</span><span class="mv-of">из 4</span></div><div class="mv-slots">${cells}</div>`;
+        html = movesSlotsHtml(n, slots);
         if (n === 1 || n === 2) cls += ' low';
       }
     }
@@ -1491,29 +1495,6 @@
     const on = !!(view && !view.winner && canInput() && turnDone());
     $('btnEndTurn').classList.toggle('end-glow', on);
   }
-  // что делать прямо сейчас — одной фразой
-  function moveHint() {
-    const su = selUnit();
-    const side = actingSide();
-    if (mode === 'ability') return 'Выбери цель способности (зелёные клетки)';
-    if (mode === 'jetpack') return 'Выбери, куда лететь';
-    if (mode === 'mine') return 'Выбери клетку для мины';
-    if (mode === 'shotgun') return 'Выбери врага для дробовика';
-    if (!su) return view.activated.length ? 'Выбери юнита или заверши ход' : 'Нажми на своего юнита';
-    if (su.side !== side) return 'Это враг. Нажми на своего юнита';
-    const T = R.UNIT_TYPES[su.type];
-    if (T.static || T.auto) return 'Он действует сам в конце хода';
-    if (!R.canUseUnit(view, su)) return 'За ход — только 2 юнита';
-    const mv = R.canMove(view, su) && R.moveCells(view, su).length > 0;
-    const hit = R.canShoot(view, su) && R.targets(view, su, 'normal').length > 0;
-    const star = T.ability && R.canAct(view, su) && R.abilityTargets(view, su).length > 0;
-    if (mv && hit) return 'Голубая клетка — идти, красная рамка — бить';
-    if (mv && star) return 'Голубая клетка — идти, ★ в карточке — способность';
-    if (hit) return 'Бей врага в красной рамке';
-    if (mv) return 'Нажми на голубую клетку, чтобы пойти';
-    if (star) return 'Нажми ★ в карточке — это способность';
-    return 'Этот юнит закончил — выбери другого';
-  }
   function renderMoves() {
     const box = $('movesBox');
     if (!box || !view) return;
@@ -1533,12 +1514,10 @@
       if (n === 0) {
         cls += ' empty';
         html = line('Нажми «Конец хода»');
-      } else if (turnDone() && !selUnit()) {
-        html = line('Можно ещё походить или нажать «Конец хода»');
       } else {
-        const pips = slots.map((s, i) => `<span class="mv-unit" title="Юнит ${i + 1}: движение и действие">${i + 1}` +
-          `<i class="${s.mv ? 'ok' : ''}"></i><i class="${s.ac ? 'ok act' : ''}"></i></span>`).join('');
-        html = line(moveHint(), `${pips}<span>ходов: ${n}</span>`);
+        html = movesSlotsHtml(n, slots, true);
+        cls += ' has-slots';
+        if (n === 1 || n === 2) cls += ' low';
       }
     }
     const sel = selUnit();

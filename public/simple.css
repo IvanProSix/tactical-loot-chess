@@ -182,10 +182,18 @@ small { font-size: .92em; }
 .moves-box { overflow: hidden; min-height: 0; }
 .mv-hint { font-size: 23px; line-height: 1.15; color: var(--text); }
 .mv-sub { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 19px; color: var(--dim); margin-top: 6px; }
-.mv-unit { display: inline-flex; align-items: center; gap: 3px; }
-.mv-unit i { width: 13px; height: 13px; background: var(--well); border: 2px solid var(--edge); }
-.mv-unit i.ok { background: #22d3ee; }
-.mv-unit i.ok.act { background: #f87171; }
+/* счётчик ходов: «осталось ходов» и 2 слота юнитов (движение / действие) */
+.action-bar { height: 116px; }
+.moves-box.has-slots { justify-content: flex-start; padding: 6px 10px; }
+.moves-box.has-slots .mv-head { margin-bottom: 5px; align-items: baseline; gap: 8px; }
+.moves-box.has-slots .mv-label { font-size: 17px; }
+.moves-box.has-slots .mv-count { font-size: 26px; }
+.moves-box.has-slots .mv-of { font-size: 16px; }
+/* слот — строка: «Юнит 1: Парамедик  [ДВИЖЕНИЕ] [ДЕЙСТВИЕ]» */
+.moves-box.has-slots .mv-slots { flex-direction: column; gap: 4px; }
+.moves-box.has-slots .mv-slot { display: flex; align-items: center; gap: 4px; padding: 2px 6px; min-width: 0; }
+.moves-box.has-slots .mv-name { flex: 1; min-width: 0; font-size: 16px; margin: 0; }
+.moves-box.has-slots .mv-cell { flex: none; font-size: 15px; padding: 1px 5px; margin: 0; }
 .act-btns { display: flex; flex-direction: column; gap: 6px; justify-content: center; flex: none; }
 .act-btns .btn { font-size: 23px; padding-left: 12px; padding-right: 12px; }
 .loot-info { padding: 10px 12px; font-size: 18px; flex: none; }
@@ -199,7 +207,7 @@ small { font-size: .92em; }
 .side { overflow-y: auto; }
 
 @media (max-width: 900px) {
-  .board-wrap { height: calc(min(100vw - 16px, 70vh) + 120px); }
+  .board-wrap { height: calc(min(100vw - 16px, 70vh) + 134px); }
   .action-bar { width: 100% !important; }
   .side { overflow: visible; }
 }
@@ -214,9 +222,19 @@ small { font-size: .92em; }
   .mv-hint { font-size: 20px; }
   .act-btns .btn { font-size: 19px; }
 }
-@media (max-width: 600px) { .board-wrap { height: calc(100vw - 16px + 124px); } }
+@media (max-width: 600px) { .board-wrap { height: calc(100vw - 16px + 154px); } }
 @media (max-width: 600px) {
-  .action-bar { height: 112px; }
+  .action-bar { height: 142px; }
+  .moves-box.has-slots .mv-head { margin-bottom: 3px; }
+  .moves-box.has-slots .mv-slots { gap: 3px; }
+  .moves-box.has-slots { padding: 5px 7px; }
+  .moves-box.has-slots .mv-label { font-size: 15px; }
+  .moves-box.has-slots .mv-count { font-size: 22px; }
+  .moves-box.has-slots .mv-of { font-size: 14px; }
+  .moves-box.has-slots .mv-slot { padding: 2px 4px; flex-wrap: wrap; row-gap: 2px; } /* узко: имя юнита — своей строкой над ячейками */
+  .moves-box.has-slots .mv-name { flex: 1 0 100%; }
+  .moves-box.has-slots .mv-name { font-size: 14px; }
+  .moves-box.has-slots .mv-cell { font-size: 13px; padding: 1px 3px; }
   .moves-box { padding: 6px 8px; }
   .mv-hint { font-size: 19px; line-height: 1.05; }
   .mv-sub { font-size: 17px; gap: 8px; margin-top: 4px; }
