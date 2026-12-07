@@ -2206,6 +2206,20 @@
       `<div class="li-bar">${bar}</div><div class="li-sub">шанс ★+: ${((ch[3] + ch[4]) * 100).toFixed(0)}% · двойной дроп: ${(R.doubleDropChance(luck[mySide], view.round) * 100).toFixed(0)}%</div>`;
   }
 
+  // надпись хода в одну строку: если не влезает — уменьшаем шрифт, высоту строки держим прежней (шапка не прыгает)
+  function fitTurnLabel() {
+    const tl = $('turnLabel');
+    tl.style.fontSize = ''; tl.style.lineHeight = '';
+    if (!tl.clientWidth) return;
+    const cs = getComputedStyle(tl);
+    const base = parseFloat(cs.fontSize);
+    const lh = cs.lineHeight === 'normal' ? tl.offsetHeight : parseFloat(cs.lineHeight);
+    let f = base;
+    while (tl.scrollWidth > tl.clientWidth + 1 && f > 11) { f -= 1; tl.style.fontSize = f + 'px'; }
+    if (f !== base) tl.style.lineHeight = lh + 'px';
+  }
+  window.addEventListener('resize', () => { if (screenNow === 'game') fitTurnLabel(); });
+
   function renderHUD() {
     if (!view) return;
     const tl = $('turnLabel');
@@ -2217,7 +2231,7 @@
     else if (view.you === 'both') txt = `ХОД ${SIDE_GEN[side]}`;
     else if (view.you === side) txt = '▶ ВАШ ХОД';
     else txt = `ХОД ${SIDE_GEN[side]}`;
-    tl.textContent = txt;
+    if (tl.textContent !== txt || tl.dataset.w !== String(tl.clientWidth)) { tl.textContent = txt; fitTurnLabel(); tl.dataset.w = tl.clientWidth; }
     tl.className = 'turn-label ' + (sim && view.you !== 'both' && view.you ? view.you : side);
     // одновременные ходы: соперник уже всё спланировал — подсказываем один раз за раунд
     const oppReady = !!(sim && sim.opp && !sim.you && !sim.resolving);
@@ -2239,7 +2253,8 @@
       const u = id ? vUnit(id) : null;
       if (!u) {
         d.className = 'aslot';
-        d.innerHTML = `<span class="free">Юнит ${i + 1}: свободный слот</span>`;
+        // невидимая строка «Движение» — пустой слот той же высоты, что занятый (шапка не меняет высоту)
+        d.innerHTML = `<span class="nm free">Юнит ${i + 1}: свободный слот</span><span class="pip" style="visibility:hidden">Движение</span>`;
       } else {
         d.className = 'aslot used';
         const nm = document.createElement('span');
