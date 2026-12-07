@@ -278,9 +278,19 @@
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   let rouletteAuto = false, rouletteSpinning = false;
+  // последний профиль хранится локально: при входе меню сразу показывается «как у вошедшего»,
+  // не дожидаясь ответа сервера (он приходит через ~1–2 с и обновляет данные)
+  const PROFILE_CACHE = 'tlc_profile';
+  function cacheProfile(p) {
+    try {
+      if (p && session) localStorage.setItem(PROFILE_CACHE, JSON.stringify(Object.assign({}, p, { roulette: false })));
+      else localStorage.removeItem(PROFILE_CACHE);
+    } catch (e) { /* нет хранилища */ }
+  }
   function setProfile(p) {
     profile = p;
     profileAt = Date.now();
+    cacheProfile(p);
     if (p) { myName = p.name; }
     renderAccount();
     if ($('btnEvent')) applyFestive();
@@ -3373,8 +3383,20 @@
     lastTickSec = sec;
   }
 
+  if (session && !profile) {
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem(PROFILE_CACHE) || 'null'); } catch (e) { /* нет хранилища */ }
+    if (cached && cached.name && cached.stats) {
+      try { profile = cached; profileAt = Date.now(); myName = cached.name; renderAccount(); }
+      catch (e) { profile = null; cacheProfile(null); renderAccount(); } // устаревший формат кэша — ждём сервер
+    }
+  }
   applyUI();
   applyFestive();
   requestAnimationFrame(frame);
   updateScreens(); // меню с живым фоном видно сразу, пока идёт подключение
+  // показать меню, когда шрифты готовы (не дольше 1,5 с), чтобы не мелькал запасной шрифт
+  const showMenu = () => document.documentElement.classList.add('ready');
+  if (document.fonts && document.fonts.ready) Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]).then(showMenu);
+  else showMenu();
 })();

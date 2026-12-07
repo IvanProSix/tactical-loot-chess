@@ -31,6 +31,7 @@ app.use((req, res, next) => {
   });
   next();
 });
+app.use('/fonts', express.static(path.join(__dirname, 'public', 'fonts'), { maxAge: '30d' }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (req, res) => res.json({ ok: true }));
 const server = http.createServer(app);
